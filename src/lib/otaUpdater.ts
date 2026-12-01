@@ -3,7 +3,7 @@ import { CapacitorUpdater } from '@capgo/capacitor-updater';
 import { ensureCorpusCached } from './corpusCache.ts';
 import { isNativePlatform } from './native.ts';
 
-export const APP_VERSION = '1.1.0';
+export const APP_VERSION = '1.1.1';
 
 export const OTA_MANIFEST_URL =
   'https://github.com/Anoof1895/koshaaru/releases/latest/download/ota-manifest.json';

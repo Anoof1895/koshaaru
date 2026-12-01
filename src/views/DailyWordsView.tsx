@@ -6,11 +6,11 @@ import {
   GitBranch,
   Sparkles,
   BookOpenCheck,
-  Languages,
   Share2,
   Compass,
   ChevronDown,
   ChevronUp,
+  HelpCircle,
 } from 'lucide-react';
 import type {
   CategoryTag,
@@ -28,6 +28,7 @@ import {
   categoryToDeckKey,
   formatBiLabel,
   formatCount,
+  getDeckBiLabel,
   getUiDirection,
   isTopicDeckKey,
   t,
@@ -70,7 +71,6 @@ export function DailyWordsView({
   onSwapKnown,
   onCompleteDailyWord,
   onRefreshUncompleted,
-  onToggleEnglish,
   onInspectId,
   onInspectHeadword,
   onShareEntry,
@@ -87,6 +87,8 @@ export function DailyWordsView({
       ? window.innerWidth >= 768
       : true
   );
+  const [mobileDecksOpen, setMobileDecksOpen] = useState(false);
+  const [showBundleTip, setShowBundleTip] = useState(false);
 
   const completedSet = new Set(progress?.completedIds ?? []);
   const completedCount = dailyEntries.filter((e) => completedSet.has(e.id)).length;
@@ -94,19 +96,235 @@ export function DailyWordsView({
   const pct = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
   const streak = progress?.streakCount ?? 0;
 
+  const primaryDeck = settings.activeDecks[0] ?? 'curated';
+  const primaryDeckLabel = formatBiLabel(getDeckBiLabel(primaryDeck), lang)
+    .replace(/\s*\([^)]*\)\s*$/, '')
+    .trim();
+  const extraDeckCount = Math.max(0, settings.activeDecks.length - 1);
+
   useEffect(() => {
     if (dailyEntries.length > 0 && Object.keys(expandedFamilies).length === 0) {
       setExpandedFamilies({ [dailyEntries[0].id]: true });
     }
   }, [dailyEntries, expandedFamilies]);
 
+  const topicDecksGrid = (
+    <div className="rounded-2xl border border-[#E4DCCE]/80 bg-[#FAF7F2]/80 p-3 dark:border-[#213840] dark:bg-[#0F1E24]">
+      <div className="mb-2 flex items-center justify-between gap-2 text-[11px] font-semibold text-[#52636A] dark:text-[#9BB0B8]">
+        <span dir={textDir}>
+          {t(
+            'ވަކި މައުޟޫޢަކުން ދުވަހުގެ ބަސް ދަސްކުރެއްވުމަށް އިޚްތިޔާރުކުރައްވާ:',
+            'Choose 1 or more Maldivian Topic Study Decks for your daily words:',
+            lang
+          )}
+        </span>
+        {hasActiveTopicDecks && (
+          <button
+            type="button"
+            onClick={() => onToggleDeck('curated')}
+            className="shrink-0 cursor-pointer text-[#D95D39] hover:underline dark:text-[#FB923C]"
+          >
+            {t('މައިގަނޑު ރަދީފަށް ބަދަލުކުރޭ', 'Reset to Core Curated', lang)}
+          </button>
+        )}
+      </div>
+      <div className="flex flex-wrap gap-1.5">
+        {CATEGORY_KEYS.map((cat) => {
+          const deckKey = categoryToDeckKey(cat);
+          const meta = CATEGORY_META[cat];
+          const active = settings.activeDecks.includes(deckKey);
+          const count = categoryPools?.[cat]?.length;
+          return (
+            <button
+              key={deckKey}
+              type="button"
+              aria-pressed={active}
+              onClick={() => onToggleDeck(deckKey)}
+              className={`thaana-pill inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-2.5 py-1 text-xs font-semibold transition ${
+                active
+                  ? 'border-[#0D6E6E] bg-[#0D6E6E] text-white shadow-xs dark:border-[#2DD4BF] dark:bg-[#2DD4BF] dark:text-[#0B161A]'
+                  : 'border-[#E4DCCE] bg-white text-[#142126] hover:border-[#0D6E6E]/50 dark:border-[#213840] dark:bg-[#132329] dark:text-[#F1F5F9]'
+              }`}
+            >
+              <CategoryIcon category={cat} className="h-3.5 w-3.5 shrink-0" />
+              <span dir={textDir}>{formatBiLabel(meta.label, lang)}</span>
+              {typeof count === 'number' && (
+                <span
+                  dir="ltr"
+                  className={`rounded-full px-1.5 py-0.2 font-mono text-[10px] ${
+                    active
+                      ? 'bg-white/20 text-white dark:bg-[#0B161A]/20 dark:text-[#0B161A]'
+                      : 'bg-[#F2ECE1] text-[#52636A] dark:bg-[#182C33] dark:text-[#9BB0B8]'
+                  }`}
+                >
+                  {count.toLocaleString()}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+
   return (
-    <div className="space-y-6">
-      {/* Daily Hero Banner */}
-      <section className="rounded-3xl border border-[#E4DCCE] bg-white p-4 sm:p-6 shadow-xs dark:border-[#213840] dark:bg-[#132329]">
+    <div className="space-y-4 md:space-y-6">
+      {/* Compact 2-Row Mobile Control Card (< 768px) */}
+      <section className="rounded-2xl border border-[#E4DCCE] bg-white p-3 shadow-xs md:hidden dark:border-[#213840] dark:bg-[#132329]">
+        {/* Row 1: Streak + Compact Progress + 1 | 3 | 5 Selector */}
+        <div className="flex items-center justify-between gap-2.5" dir="ltr">
+          <div
+            className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-[#E4DCCE] bg-[#FAF7F2] px-2.5 py-1.5 text-xs font-bold text-[#142126] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#F1F5F9]"
+            title={t('ސްޓްރީކް', 'Daily Streak', lang)}
+          >
+            <Flame className="h-3.5 w-3.5 shrink-0 text-[#D95D39] dark:text-[#FB923C]" />
+            <span>{lang === 'en' ? `${streak}d` : `${streak}ދ`}</span>
+          </div>
+
+          <div className="min-w-0 flex-1">
+            <div className="mb-1 flex items-center justify-between text-[11px] font-semibold text-[#52636A] dark:text-[#9BB0B8]">
+              <span>
+                {completedCount}/{totalCount} · {pct}%
+              </span>
+            </div>
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#F2ECE1] dark:bg-[#182C33]">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-[#0D6E6E] to-[#199A9A] transition-all duration-300 dark:from-[#2DD4BF] dark:to-[#14B8A6]"
+                style={{ width: `${pct}%` }}
+              />
+            </div>
+          </div>
+
+          <div
+            role="group"
+            aria-label={t('ދުވާލަކު ބަހުގެ އަދަދު', 'Daily word count', lang)}
+            className="inline-flex shrink-0 items-center rounded-xl border border-[#E4DCCE] bg-[#FAF7F2] p-0.5 dark:border-[#213840] dark:bg-[#182C33]"
+          >
+            {([1, 3, 5] as DailyTarget[]).map((num) => (
+              <button
+                key={num}
+                type="button"
+                aria-pressed={settings.dailyTarget === num}
+                onClick={() => onChangeTarget(num)}
+                className={`cursor-pointer rounded-lg px-2.5 py-1 text-xs font-bold transition ${
+                  settings.dailyTarget === num
+                    ? 'bg-[#0D6E6E] text-white shadow-xs dark:bg-[#2DD4BF] dark:text-[#0B161A]'
+                    : 'text-[#52636A] hover:text-[#142126] dark:text-[#9BB0B8] dark:hover:text-[#F1F5F9]'
+                }`}
+              >
+                {num}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Row 2: Active Deck Selector Chip + Shuffle Unstudied + Info (?) */}
         <div
           dir={textDir}
-          className="flex flex-wrap items-start justify-between gap-4"
+          className="mt-2.5 flex items-center justify-between gap-1.5 border-t border-[#E4DCCE]/70 pt-2.5 dark:border-[#213840]"
+        >
+          <button
+            type="button"
+            aria-expanded={mobileDecksOpen}
+            onClick={() => setMobileDecksOpen((v) => !v)}
+            className={`inline-flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition ${
+              mobileDecksOpen || hasActiveTopicDecks
+                ? 'border-[#0D6E6E] bg-[#0D6E6E]/10 text-[#0D6E6E] dark:border-[#2DD4BF] dark:bg-[#2DD4BF]/15 dark:text-[#2DD4BF]'
+                : 'border-[#E4DCCE] bg-[#FAF7F2] text-[#142126] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#F1F5F9]'
+            }`}
+          >
+            <span className="flex min-w-0 items-center gap-1.5">
+              <Compass className="h-3.5 w-3.5 shrink-0 text-[#0D6E6E] dark:text-[#2DD4BF]" />
+              <span className="truncate leading-[1.7]">
+                {lang === 'en'
+                  ? `Deck: ${primaryDeckLabel}${extraDeckCount > 0 ? ` +${extraDeckCount}` : ''}`
+                  : `ބައި: ${primaryDeckLabel}${extraDeckCount > 0 ? ` +${extraDeckCount}` : ''}`}
+              </span>
+            </span>
+            {mobileDecksOpen ? (
+              <ChevronUp className="h-3.5 w-3.5 shrink-0" />
+            ) : (
+              <ChevronDown className="h-3.5 w-3.5 shrink-0" />
+            )}
+          </button>
+
+          <div className="flex shrink-0 items-center gap-1" dir="ltr">
+            <button
+              type="button"
+              onClick={onRefreshUncompleted}
+              title={t('އައު ބަސްތަކެއް ގެނޭ', 'Shuffle Unstudied', lang)}
+              className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-[#E4DCCE] bg-[#FAF7F2] px-2.5 py-1.5 text-xs font-semibold text-[#52636A] transition hover:border-[#0D6E6E] hover:text-[#0D6E6E] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#9BB0B8] dark:hover:text-[#2DD4BF]"
+            >
+              <RefreshCw className="h-3.5 w-3.5 shrink-0" />
+              <span dir={textDir} className="leading-[1.7]">
+                {t('އައު ބަސް', 'Shuffle', lang)}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              aria-expanded={showBundleTip}
+              aria-label={t('ދުވަހުގެ ބަސްތައް މަސައްކަތްކުރާ ގޮތް', 'How daily bundles work', lang)}
+              title={t('ދުވަހުގެ ބަސްތައް މަސައްކަތްކުރާ ގޮތް', 'How daily bundles work', lang)}
+              onClick={() => setShowBundleTip((v) => !v)}
+              className={`inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl border transition ${
+                showBundleTip
+                  ? 'border-[#0D6E6E] bg-[#0D6E6E]/10 text-[#0D6E6E] dark:border-[#2DD4BF] dark:text-[#2DD4BF]'
+                  : 'border-[#E4DCCE] bg-[#FAF7F2] text-[#52636A] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#9BB0B8]'
+              }`}
+            >
+              <HelpCircle className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+
+        {/* Collapsible "How daily bundles work" Tip */}
+        {showBundleTip && (
+          <p
+            dir={textDir}
+            className="mt-2.5 rounded-xl border border-[#0D6E6E]/25 bg-[#0D6E6E]/8 px-3 py-2 text-xs leading-relaxed text-[#142126] dark:border-[#2DD4BF]/25 dark:bg-[#2DD4BF]/10 dark:text-[#F1F5F9]"
+          >
+            {t(
+              'މޫދު އާއިލާތަކާއެކު ދުވާލަކު 1، 3 ނުވަތަ 5 ބަސް ދަސްކުރައްވާ — އެނގޭ ބަހެއް ނަމަ ވަގުތުން ބަދަލުކޮށްލެވޭނެ.',
+              'Learn 1, 3, or 5 words daily with root-word bundles. Swap any word you already know, or tap Learn & Schedule to add it to FSRS review.',
+              lang
+            )}
+          </p>
+        )}
+
+        {/* Collapsible Mobile Study Decks & Topic Decks Drawer */}
+        {mobileDecksOpen && (
+          <div className="mt-2.5 space-y-2.5 border-t border-[#E4DCCE]/70 pt-2.5 dark:border-[#213840]">
+            <div dir={textDir} className="flex flex-wrap items-center gap-1.5">
+              {CORE_DECK_KEYS.map((deck) => {
+                const active = settings.activeDecks.includes(deck);
+                return (
+                  <button
+                    key={deck}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => onToggleDeck(deck)}
+                    className={`thaana-pill cursor-pointer rounded-full border px-2.5 py-0.5 text-xs font-medium transition ${
+                      active
+                        ? 'border-[#0D6E6E] bg-[#0D6E6E]/12 text-[#0D6E6E] dark:border-[#2DD4BF] dark:bg-[#2DD4BF]/15 dark:text-[#2DD4BF]'
+                        : 'border-[#E4DCCE] bg-transparent text-[#52636A] hover:bg-[#F2ECE1] dark:border-[#213840] dark:text-[#9BB0B8]'
+                    }`}
+                  >
+                    {formatBiLabel(DECK_LABELS[deck], lang)}
+                  </button>
+                );
+              })}
+            </div>
+            {topicDecksGrid}
+          </div>
+        )}
+      </section>
+
+      {/* Desktop Daily Hero Banner (>= 768px) */}
+      <section className="hidden rounded-3xl border border-[#E4DCCE] bg-white p-6 shadow-xs md:block dark:border-[#213840] dark:bg-[#132329]">
+        <div
+          dir={textDir}
+          className="flex items-start justify-between gap-6"
         >
           <div className="min-w-0 flex-1">
             <div className="thaana-pill inline-flex items-center gap-1.5 rounded-full bg-[#0D6E6E]/10 px-3 text-xs font-semibold text-[#0D6E6E] dark:bg-[#2DD4BF]/15 dark:text-[#2DD4BF]">
@@ -115,7 +333,7 @@ export function DailyWordsView({
                 {t('މިއަދުގެ ބަސްތައް', "Today's Learning Set", lang)}
               </span>
             </div>
-            <h1 className="font-display-thaana mt-2 text-2xl sm:text-3xl font-bold text-[#142126] dark:text-[#F1F5F9]">
+            <h1 className="font-display-thaana mt-2 text-3xl font-bold text-[#142126] dark:text-[#F1F5F9]">
               {t('ދުވަހުގެ ބަސް ދަސްކުރުން', 'Daily Dhivehi Words', lang)}
             </h1>
             <p className="mt-1 text-sm text-[#52636A] dark:text-[#9BB0B8]">
@@ -128,7 +346,7 @@ export function DailyWordsView({
           </div>
 
           {/* Streak & Quota */}
-          <div className="flex flex-wrap items-center gap-3" dir="ltr">
+          <div className="flex shrink-0 items-center gap-3" dir="ltr">
             <div className="flex items-center gap-2 rounded-2xl border border-[#E4DCCE] bg-[#FAF7F2] px-3.5 py-2 dark:border-[#213840] dark:bg-[#182C33]">
               <Flame className="h-5 w-5 text-[#D95D39] dark:text-[#FB923C]" />
               <div>
@@ -241,89 +459,18 @@ export function DailyWordsView({
               </button>
             </div>
 
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => onToggleEnglish(!settings.showEnglish)}
-                className={`inline-flex cursor-pointer items-center gap-1 rounded-xl border px-2.5 py-1 text-xs font-medium transition ${
-                  settings.showEnglish
-                    ? 'border-[#0D6E6E]/40 bg-[#0D6E6E]/10 text-[#0D6E6E] dark:border-[#2DD4BF]/40 dark:bg-[#2DD4BF]/15 dark:text-[#2DD4BF]'
-                    : 'border-[#E4DCCE] bg-[#FAF7F2] text-[#52636A] hover:border-[#0D6E6E] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#9BB0B8]'
-                }`}
-              >
-                <Languages className="h-3.5 w-3.5" />
-                <span>{settings.showEnglish ? 'EN: ON' : 'EN: OFF'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={onRefreshUncompleted}
-                className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-[#E4DCCE] bg-[#FAF7F2] px-2.5 py-1 text-xs font-medium text-[#52636A] transition hover:border-[#0D6E6E] hover:text-[#0D6E6E] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#9BB0B8] dark:hover:text-[#2DD4BF]"
-              >
-                <RefreshCw className="h-3.5 w-3.5" />
-                <span>{t('އައު ބަސްތަކެއް ގެނޭ', 'Shuffle Unstudied', lang)}</span>
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={onRefreshUncompleted}
+              className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-[#E4DCCE] bg-[#FAF7F2] px-2.5 py-1 text-xs font-medium text-[#52636A] transition hover:border-[#0D6E6E] hover:text-[#0D6E6E] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#9BB0B8] dark:hover:text-[#2DD4BF]"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              <span>{t('އައު ބަސްތަކެއް ގެނޭ', 'Shuffle Unstudied', lang)}</span>
+            </button>
           </div>
 
           {/* Selectable Topic Study Decks Grid */}
-          {showTopicDecks && (
-            <div className="rounded-2xl border border-[#E4DCCE]/80 bg-[#FAF7F2]/80 p-3 dark:border-[#213840] dark:bg-[#0F1E24]">
-              <div className="mb-2 flex items-center justify-between text-[11px] font-semibold text-[#52636A] dark:text-[#9BB0B8]">
-                <span dir={textDir}>
-                  {t(
-                    'ވަކި މައުޟޫޢަކުން ދުވަހުގެ ބަސް ދަސްކުރެއްވުމަށް އިޚްތިޔާރުކުރައްވާ:',
-                    'Choose 1 or more Maldivian Topic Study Decks for your daily words:',
-                    lang
-                  )}
-                </span>
-                {hasActiveTopicDecks && (
-                  <button
-                    type="button"
-                    onClick={() => onToggleDeck('curated')}
-                    className="cursor-pointer text-[#D95D39] hover:underline dark:text-[#FB923C]"
-                  >
-                    {t('މައިގަނޑު ރަދީފަށް ބަދަލުކުރޭ', 'Reset to Core Curated', lang)}
-                  </button>
-                )}
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {CATEGORY_KEYS.map((cat) => {
-                  const deckKey = categoryToDeckKey(cat);
-                  const meta = CATEGORY_META[cat];
-                  const active = settings.activeDecks.includes(deckKey);
-                  const count = categoryPools?.[cat]?.length;
-                  return (
-                    <button
-                      key={deckKey}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => onToggleDeck(deckKey)}
-                      className={`thaana-pill inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-2.5 py-1 text-xs font-semibold transition ${
-                        active
-                          ? 'border-[#0D6E6E] bg-[#0D6E6E] text-white shadow-xs dark:border-[#2DD4BF] dark:bg-[#2DD4BF] dark:text-[#0B161A]'
-                          : 'border-[#E4DCCE] bg-white text-[#142126] hover:border-[#0D6E6E]/50 dark:border-[#213840] dark:bg-[#132329] dark:text-[#F1F5F9]'
-                      }`}
-                    >
-                      <CategoryIcon category={cat} className="h-3.5 w-3.5 shrink-0" />
-                      <span dir={textDir}>{formatBiLabel(meta.label, lang)}</span>
-                      {typeof count === 'number' && (
-                        <span
-                          dir="ltr"
-                          className={`rounded-full px-1.5 py-0.2 font-mono text-[10px] ${
-                            active
-                              ? 'bg-white/20 text-white dark:bg-[#0B161A]/20 dark:text-[#0B161A]'
-                              : 'bg-[#F2ECE1] text-[#52636A] dark:bg-[#182C33] dark:text-[#9BB0B8]'
-                          }`}
-                        >
-                          {count.toLocaleString()}
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
+          {showTopicDecks && topicDecksGrid}
         </div>
       </section>
 
