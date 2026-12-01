@@ -15,6 +15,7 @@ export default defineConfig({
         'pwa-192x192.png',
         'pwa-512x512.png',
         'pwa-maskable-512x512.png',
+        'fonts/Faruma.woff2',
         'fonts/Faruma.ttf',
       ],
       manifest: {
@@ -24,8 +25,8 @@ export default defineConfig({
         theme_color: '#0D6E6E',
         background_color: '#FAF7F2',
         display: 'standalone',
-        dir: 'rtl',
-        lang: 'dv',
+        dir: 'ltr',
+        lang: 'en',
         icons: [
           {
             src: 'pwa-192x192.png',

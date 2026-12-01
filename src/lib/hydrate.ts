@@ -8,7 +8,7 @@ import type {
 
 export interface CompactEntry {
   i: number;
-  si: number[];
+  si?: number[];
   h: string;
   r: string;
   g: number;
@@ -29,26 +29,30 @@ export interface CompactEntry {
   cd?: 1;
 }
 
+const EMPTY_STRINGS = Object.freeze([]) as unknown as string[];
+const EMPTY_NUMBERS = Object.freeze([]) as unknown as number[];
+const EMPTY_CATEGORIES = Object.freeze([]) as unknown as CategoryTag[];
+const EMPTY_DIALECTS = Object.freeze([]) as unknown as DialectTag[];
+const EMPTY_REGISTERS = Object.freeze([]) as unknown as RegisterTag[];
+
 export function hydrateEntry(c: CompactEntry): DictionaryEntry {
   return {
     id: c.i,
-    sourceIds: c.si,
     headword: c.h,
     romanized: c.r,
     graphemeCount: c.g,
-    wordclasses: c.wc ?? [],
-    rawWordclasses: c.wc ?? [],
+    wordclasses: c.wc ?? EMPTY_STRINGS,
     inferredWordclass: c.iw ?? null,
     senses: c.s,
     enGloss: c.eg,
     enMeaning: c.em,
-    categories: c.ct ?? [],
-    dialects: c.d ?? [],
-    registers: c.rg ?? [],
-    synonymIds: c.sy ?? [],
-    synonymOfIds: c.so ?? [],
-    explicitBaseIds: c.eb ?? [],
-    familyIds: c.f ?? [],
+    categories: c.ct ?? EMPTY_CATEGORIES,
+    dialects: c.d ?? EMPTY_DIALECTS,
+    registers: c.rg ?? EMPTY_REGISTERS,
+    synonymIds: c.sy ?? EMPTY_NUMBERS,
+    synonymOfIds: c.so ?? EMPTY_NUMBERS,
+    explicitBaseIds: c.eb ?? EMPTY_NUMBERS,
+    familyIds: c.f ?? EMPTY_NUMBERS,
     familyRoot: c.fr ?? null,
     referencedInCount: c.rc ?? 0,
     isCuratedDaily: c.cd === 1,

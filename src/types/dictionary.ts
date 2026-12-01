@@ -31,12 +31,12 @@ export type InferredWordclass =
 
 export interface DictionaryEntry {
   id: number;
-  sourceIds: number[];
+  sourceIds?: number[];
   headword: string;
   romanized: string;
   graphemeCount: number;
   wordclasses: string[];
-  rawWordclasses: string[];
+  rawWordclasses?: string[];
   inferredWordclass: InferredWordclass;
   senses: string[];
   enGloss?: string;
@@ -69,6 +69,7 @@ export interface GamePools {
 
 export interface PipelineReport {
   generatedAt: string;
+  corpusHash?: string;
   rawEntryCount: number;
   canonicalEntryCount: number;
   mergedDuplicateGroups: number;

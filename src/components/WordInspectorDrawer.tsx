@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   X,
   ArrowLeft,
@@ -13,6 +13,7 @@ import {
   Share2,
 } from 'lucide-react';
 import type { EntryDetailPayload } from '../hooks/useDictionary.ts';
+import { useOverlayDialog } from '../hooks/useOverlayDialog.ts';
 import type {
   CategoryTag,
   DictionaryEntry,
@@ -68,7 +69,10 @@ export function WordInspectorDrawer({
   onShareEntry,
   onSelectCategory,
 }: Props) {
+  const drawerRef = useRef<HTMLElement>(null);
   const [trailLabels, setTrailLabels] = useState<Record<number, string>>({});
+
+  useOverlayDialog(open, onClose, drawerRef);
 
   useEffect(() => {
     if (detail?.entry) {
@@ -94,7 +98,9 @@ export function WordInspectorDrawer({
     >
       <div className="fixed inset-0" onClick={onClose} aria-hidden="true" />
       <aside
-        className="relative z-10 flex h-full w-full max-w-xl flex-col border-l border-[#E4DCCE] bg-[#FAF7F2] shadow-2xl dark:border-[#213840] dark:bg-[#0B161A]"
+        ref={drawerRef}
+        tabIndex={-1}
+        className="relative z-10 flex h-full w-full max-w-xl flex-col border-l border-[#E4DCCE] bg-[#FAF7F2] shadow-2xl focus:outline-none dark:border-[#213840] dark:bg-[#0B161A]"
         dir="ltr"
       >
         {/* Top bar */}
@@ -178,7 +184,7 @@ export function WordInspectorDrawer({
                     {trailLabels[id] ?? `#${id}`}
                   </button>
                   {!isLast && (
-                    <span className="text-[#52636A]/60">
+                    <span className="text-[#52636A] dark:text-[#9BB0B8]">
                       {lang === 'en' ? '›' : '‹'}
                     </span>
                   )}
@@ -306,9 +312,12 @@ export function WordInspectorDrawer({
 
               {/* Explicit Base / Honorific Origin */}
               {detail.explicitBaseEntries.length > 0 && (
-                <section className="rounded-2xl border border-[#E4DCCE] bg-white p-4 dark:border-[#213840] dark:bg-[#132329]">
+                <section
+                  dir={textDir}
+                  className="rounded-2xl border border-[#E4DCCE] bg-white p-4 dark:border-[#213840] dark:bg-[#132329]"
+                >
                   <div className="mb-2.5 flex items-center gap-2 text-xs font-semibold text-[#D95D39] dark:text-[#FB923C]">
-                    <Sparkles className="h-4 w-4" />
+                    <Sparkles className="h-4 w-4 shrink-0" />
                     <span>
                       {t('އަޞްލު ނުވަތަ ގުޅޭ ބަސް', 'Derived Base / Register Link', lang)}
                     </span>
@@ -331,10 +340,13 @@ export function WordInspectorDrawer({
 
               {/* Root Family */}
               {detail.familyEntries.length > 0 && (
-                <section className="rounded-2xl border border-[#E4DCCE] bg-white p-4 dark:border-[#213840] dark:bg-[#132329]">
-                  <div className="mb-2.5 flex items-center justify-between text-xs font-semibold text-[#0D6E6E] dark:text-[#2DD4BF]">
+                <section
+                  dir={textDir}
+                  className="rounded-2xl border border-[#E4DCCE] bg-white p-4 dark:border-[#213840] dark:bg-[#132329]"
+                >
+                  <div className="mb-2.5 flex items-center justify-between gap-2 text-xs font-semibold text-[#0D6E6E] dark:text-[#2DD4BF]">
                     <span className="flex items-center gap-1.5">
-                      <GitBranch className="h-4 w-4" />
+                      <GitBranch className="h-4 w-4 shrink-0" />
                       {t('މޫދު / އާއިލާގެ ބަސްތައް', 'Root Family', lang)}
                     </span>
                     {entry.familyRoot && (
@@ -358,7 +370,7 @@ export function WordInspectorDrawer({
                         <div className="font-semibold text-[#142126] dark:text-[#F1F5F9]">
                           {fam.headword}
                         </div>
-                        <div className="line-clamp-1 text-xs text-[#52636A] dark:text-[#9BB0B8]">
+                        <div className="line-clamp-1 text-xs leading-[2] text-[#52636A] dark:text-[#9BB0B8]">
                           {fam.senses[0]}
                         </div>
                         {showEnglish && fam.enGloss && (
@@ -377,7 +389,10 @@ export function WordInspectorDrawer({
 
               {/* Direct Synonyms */}
               {detail.synonymEntries.length > 0 && (
-                <section className="rounded-2xl border border-[#E4DCCE] bg-white p-4 dark:border-[#213840] dark:bg-[#132329]">
+                <section
+                  dir={textDir}
+                  className="rounded-2xl border border-[#E4DCCE] bg-white p-4 dark:border-[#213840] dark:bg-[#132329]"
+                >
                   <div className="mb-2.5 text-xs font-semibold text-[#52636A] dark:text-[#9BB0B8]">
                     {t(
                       'އެއްމާނަ ބަސްތައް (ތެސޯރަސް)',
@@ -402,17 +417,23 @@ export function WordInspectorDrawer({
               )}
 
               {/* Reverse Dictionary Backlinks */}
-              <section className="rounded-2xl border border-[#E4DCCE] bg-white p-4 dark:border-[#213840] dark:bg-[#132329]">
-                <div className="mb-3 flex items-center justify-between">
+              <section
+                dir={textDir}
+                className="rounded-2xl border border-[#E4DCCE] bg-white p-4 dark:border-[#213840] dark:bg-[#132329]"
+              >
+                <div className="mb-3 flex items-center justify-between gap-2">
                   <span className="flex items-center gap-1.5 text-xs font-semibold text-[#52636A] dark:text-[#9BB0B8]">
-                    <Link2 className="h-4 w-4 text-[#0D6E6E] dark:text-[#2DD4BF]" />
+                    <Link2 className="h-4 w-4 shrink-0 text-[#0D6E6E] dark:text-[#2DD4BF]" />
                     {t(
                       'ރިވާސް ޑިކްޝަނަރީ — މި ބަސް ހިމެނޭ މާނަތައް',
                       'Reverse Dictionary — Referenced In',
                       lang
                     )}
                   </span>
-                  <span className="rounded-full bg-[#F2ECE1] px-2 py-0.5 text-[11px] font-semibold text-[#52636A] dark:bg-[#182C33] dark:text-[#9BB0B8]">
+                  <span
+                    dir="ltr"
+                    className="rounded-full bg-[#F2ECE1] px-2 py-0.5 text-[11px] font-semibold text-[#52636A] dark:bg-[#182C33] dark:text-[#9BB0B8]"
+                  >
                     {detail.totalBacklinks.toLocaleString()}
                   </span>
                 </div>
@@ -438,7 +459,7 @@ export function WordInspectorDrawer({
                         <div className="font-semibold text-[#0D6E6E] dark:text-[#2DD4BF]">
                           {ref.headword}
                         </div>
-                        <div className="mt-0.5 line-clamp-2 text-xs text-[#52636A] dark:text-[#9BB0B8]">
+                        <div className="mt-0.5 line-clamp-2 text-xs leading-[2] text-[#52636A] dark:text-[#9BB0B8]">
                           {ref.senses.find((s) => s.includes(entry.headword)) ??
                             ref.senses[0]}
                         </div>

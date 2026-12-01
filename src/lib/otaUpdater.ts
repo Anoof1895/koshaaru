@@ -1,8 +1,9 @@
 import { CapacitorHttp } from '@capacitor/core';
 import { CapacitorUpdater } from '@capgo/capacitor-updater';
+import { ensureCorpusCached } from './corpusCache.ts';
 import { isNativePlatform } from './native.ts';
 
-export const APP_VERSION = '1.0.2';
+export const APP_VERSION = '1.1.0';
 
 export const OTA_MANIFEST_URL =
   'https://github.com/Anoof1895/koshaaru/releases/latest/download/ota-manifest.json';
@@ -11,8 +12,17 @@ export interface OtaManifest {
   version: string;
   url: string;
   sha256: string;
+  corpusHash?: string;
+  codeOnlyUrl?: string;
+  codeOnlySha256?: string;
   publishedAt?: string;
   notes?: string;
+}
+
+export interface OtaDownloadTarget {
+  url: string;
+  sha256: string;
+  kind: 'code-only' | 'full';
 }
 
 export type OtaCheckStatus =
@@ -78,7 +88,61 @@ export function isValidOtaManifest(raw: unknown): raw is OtaManifest {
   ) {
     return false;
   }
+  if (
+    obj.codeOnlyUrl !== undefined &&
+    (typeof obj.codeOnlyUrl !== 'string' || !/^https:\/\/.+/i.test(obj.codeOnlyUrl.trim()))
+  ) {
+    return false;
+  }
+  if (
+    obj.codeOnlySha256 !== undefined &&
+    (typeof obj.codeOnlySha256 !== 'string' ||
+      !/^[a-f0-9]{64}$/i.test(obj.codeOnlySha256.trim()))
+  ) {
+    return false;
+  }
   return true;
+}
+
+/**
+ * Chooses the lean code-only OTA zip (~200 KB) when the device already has the exact
+ * matching corpus cached in CacheStorage; otherwise falls back to the full bundle.
+ */
+export function selectOtaDownloadTarget(
+  manifest: OtaManifest,
+  localCorpusHash: string | null,
+  hasCachedCorpus: boolean
+): OtaDownloadTarget {
+  if (
+    hasCachedCorpus &&
+    localCorpusHash &&
+    manifest.corpusHash &&
+    manifest.corpusHash === localCorpusHash &&
+    manifest.codeOnlyUrl &&
+    manifest.codeOnlySha256
+  ) {
+    return {
+      url: manifest.codeOnlyUrl,
+      sha256: manifest.codeOnlySha256,
+      kind: 'code-only',
+    };
+  }
+  return {
+    url: manifest.url,
+    sha256: manifest.sha256,
+    kind: 'full',
+  };
+}
+
+async function readLocalCorpusHash(): Promise<string | null> {
+  try {
+    const res = await fetch('/data/pipeline-report.json');
+    if (!res.ok) return null;
+    const data = (await res.json()) as { corpusHash?: string; generatedAt?: string };
+    return data.corpusHash ?? data.generatedAt ?? null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -162,6 +226,9 @@ export async function fetchOtaManifest(
     version: normalizeVersion(payload.version),
     url: payload.url.trim(),
     sha256: payload.sha256.trim().toLowerCase(),
+    corpusHash: payload.corpusHash?.trim(),
+    codeOnlyUrl: payload.codeOnlyUrl?.trim(),
+    codeOnlySha256: payload.codeOnlySha256?.trim().toLowerCase(),
     publishedAt: payload.publishedAt,
     notes: payload.notes,
   };
@@ -211,10 +278,20 @@ export async function checkForOtaUpdate(
     );
 
     if (!bundle) {
+      const localCorpusHash = await readLocalCorpusHash();
+      const hasCachedCorpus = localCorpusHash
+        ? await ensureCorpusCached(localCorpusHash)
+        : false;
+      const target = selectOtaDownloadTarget(
+        manifest,
+        localCorpusHash,
+        hasCachedCorpus
+      );
+
       bundle = await CapacitorUpdater.download({
-        url: manifest.url,
+        url: target.url,
         version: manifest.version,
-        checksum: manifest.sha256,
+        checksum: target.sha256,
       });
     }
 

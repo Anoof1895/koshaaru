@@ -2,10 +2,16 @@
 
 @font-face {
   font-family: "Faruma";
-  src: url("/fonts/Faruma.ttf") format("truetype");
+  src:
+    url("/fonts/Faruma.woff2") format("woff2"),
+    url("/fonts/Faruma.ttf") format("truetype");
   font-weight: 100 900;
   font-style: normal;
   font-display: swap;
+  size-adjust: 112%;
+  ascent-override: 98%;
+  descent-override: 54%;
+  line-gap-override: 0%;
   unicode-range: U+0780-07BF, U+060C, U+061B, U+061F, U+25CC, U+FDF2;
 }
 
@@ -59,6 +65,7 @@ html[dir="rtl"] {
 body {
   margin: 0;
   min-height: 100vh;
+  min-height: 100dvh;
   font-family: var(--font-thaana);
   background-color: var(--bg-canvas);
   color: var(--ink-primary);
@@ -103,19 +110,24 @@ body {
   }
 }
 
+.safe-modal-frame {
+  padding-top: calc(1rem + env(safe-area-inset-top, 0px));
+  padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+}
+
 .font-display-thaana {
   font-family: var(--font-display);
-  line-height: 1.85;
+  line-height: 1.95;
 }
 
 .thaana-reading {
   font-family: var(--font-thaana);
-  line-height: 2.05;
+  line-height: 2.1;
   padding-block: 0.15rem;
 }
 
 .thaana-pill {
   font-family: var(--font-thaana);
-  line-height: 1.85;
-  padding-block: 0.2rem;
+  line-height: 1.95;
+  padding-block: 0.22rem;
 }

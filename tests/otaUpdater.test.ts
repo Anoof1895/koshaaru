@@ -5,6 +5,7 @@ import {
   checkForOtaUpdate,
   compareSemver,
   isValidOtaManifest,
+  selectOtaDownloadTarget,
 } from '../src/lib/otaUpdater.ts';
 
 const SAMPLE_SHA256 = 'a'.repeat(64);
@@ -64,15 +65,15 @@ describe('Self-hosted OTA Updater helpers', () => {
   it('reports update-available-web when a newer manifest exists on non-native web', async () => {
     const res = await checkForOtaUpdate({
       fetcher: async () => ({
-        version: '1.0.9',
-        url: 'https://github.com/Anoof1895/koshaaru/releases/download/v1.0.9/ota-bundle.zip',
+        version: '9.9.9',
+        url: 'https://github.com/Anoof1895/koshaaru/releases/download/v9.9.9/ota-bundle.zip',
         sha256: SAMPLE_SHA256,
       }),
     });
 
     expect(res.status).toBe('update-available-web');
-    expect(res.latestVersion).toBe('1.0.9');
-    expect(res.messageEn).toContain('1.0.9');
+    expect(res.latestVersion).toBe('9.9.9');
+    expect(res.messageEn).toContain('9.9.9');
   });
 
   it('returns error result gracefully when manifest fetch throws', async () => {
@@ -84,5 +85,40 @@ describe('Self-hosted OTA Updater helpers', () => {
 
     expect(res.status).toBe('error');
     expect(res.messageEn).toContain('Network offline');
+  });
+
+  it('selects lean code-only OTA bundle only when corpusHash matches and corpus is cached', () => {
+    const manifest = {
+      version: '1.0.3',
+      url: 'https://github.com/Anoof1895/koshaaru/releases/download/v1.0.3/ota-bundle.zip',
+      sha256: SAMPLE_SHA256,
+      codeOnlyUrl:
+        'https://github.com/Anoof1895/koshaaru/releases/download/v1.0.3/ota-bundle-code.zip',
+      codeOnlySha256: 'b'.repeat(64),
+      corpusHash: '54346a2a1713fe42',
+    };
+
+    expect(isValidOtaManifest(manifest)).toBe(true);
+
+    // Matching corpusHash + cached corpus => code-only (~200 KB)
+    expect(selectOtaDownloadTarget(manifest, '54346a2a1713fe42', true)).toEqual({
+      url: manifest.codeOnlyUrl,
+      sha256: manifest.codeOnlySha256,
+      kind: 'code-only',
+    });
+
+    // Matching corpusHash but corpus NOT cached => safe fallback to full bundle
+    expect(selectOtaDownloadTarget(manifest, '54346a2a1713fe42', false)).toEqual({
+      url: manifest.url,
+      sha256: manifest.sha256,
+      kind: 'full',
+    });
+
+    // Different corpusHash (corpus updated) => full bundle
+    expect(selectOtaDownloadTarget(manifest, 'old-corpus-hash', true)).toEqual({
+      url: manifest.url,
+      sha256: manifest.sha256,
+      kind: 'full',
+    });
   });
 });

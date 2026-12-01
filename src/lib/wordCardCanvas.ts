@@ -281,7 +281,7 @@ export async function renderWordCardToCanvas(
   ctx.fillText('ކޮށާރު · Dhivehi Dictionary', padX + 64, cursorY + 23);
 
   // 4. Metadata Chips Row (Wordclass, Topic Categories, Dialect/Register)
-  cursorY += 68;
+  cursorY += 54;
   const chips = buildMetadataChips(entry, options.lang);
   if (chips.length > 0) {
     let chipX = padX + contentW;
@@ -300,9 +300,9 @@ export async function renderWordCardToCanvas(
       ctx.fillText(chipText, chipX - pillW / 2, cursorY + 28);
       chipX -= pillW + 12;
     }
-    cursorY += 66;
+    cursorY += 52;
   } else {
-    cursorY += 16;
+    cursorY += 12;
   }
 
   // 5. Hero Faruma Headword + Phonetic Romanization
@@ -313,14 +313,14 @@ export async function renderWordCardToCanvas(
   ctx.fillStyle = palette.ink;
 
   const hwLines = wrapTextLines(entry.headword, contentW, 2, (s) => ctx.measureText(s).width);
-  const hwLineHeight = Math.round(hwSize * 1.48);
+  const hwLineHeight = Math.round(hwSize * 1.38);
   for (const line of hwLines) {
     cursorY += hwLineHeight;
     ctx.fillText(line, padX + contentW, cursorY - Math.round(hwSize * 0.22));
   }
 
   if (entry.romanized) {
-    cursorY += 18;
+    cursorY += 14;
     const romText = `/${entry.romanized}/`;
     ctx.font = `600 26px ${monoStack}`;
     const romW = Math.min(contentW, ctx.measureText(romText).width + 38);
@@ -332,9 +332,9 @@ export async function renderWordCardToCanvas(
     ctx.textAlign = 'center';
     ctx.fillStyle = palette.muted;
     ctx.fillText(romText, padX + contentW - romW / 2, cursorY + 32);
-    cursorY += 74;
+    cursorY += 68;
   } else {
-    cursorY += 32;
+    cursorY += 28;
   }
 
   // 6. English Gloss & Meaning Block

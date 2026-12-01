@@ -1,5 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
-import { X, Download, Upload, Sun, Moon, Languages, Database, Bell, RefreshCw } from 'lucide-react';
+import {
+  X,
+  Download,
+  Upload,
+  Sun,
+  Moon,
+  Languages,
+  Database,
+  Bell,
+  RefreshCw,
+  ChevronDown,
+  ChevronUp,
+} from 'lucide-react';
 import type {
   CategoryTag,
   DailyTarget,
@@ -12,11 +24,12 @@ import {
   CATEGORY_META,
   CORE_DECK_KEYS,
   DECK_LABELS,
-   UI_LANGUAGE_OPTIONS,
+  UI_LANGUAGE_OPTIONS,
   categoryToDeckKey,
   formatBiLabel,
   formatCount,
   getUiDirection,
+  isTopicDeckKey,
   t,
 } from '../lib/labels.ts';
 import { toggleActiveDeckSmart } from '../lib/dailyQueue.ts';
@@ -28,6 +41,7 @@ import {
   checkForOtaUpdate,
   getActiveAppVersion,
 } from '../lib/otaUpdater.ts';
+import { useOverlayDialog } from '../hooks/useOverlayDialog.ts';
 import { CategoryIcon } from './CategoryIcon.tsx';
 
 interface Props {
@@ -54,12 +68,21 @@ export function SettingsModal({
   onImported,
 }: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [reminderMsg, setReminderMsg] = useState<string | null>(null);
   const [appVersion, setAppVersion] = useState(APP_VERSION);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [otaMsg, setOtaMsg] = useState<string | null>(null);
+  const activeTopicDeckCount = settings.activeDecks.filter((d) =>
+    isTopicDeckKey(d)
+  ).length;
+  const [showTopicDecks, setShowTopicDecks] = useState(
+    () => activeTopicDeckCount > 0
+  );
   const lang = settings.uiLanguage;
+
+  useOverlayDialog(open, onClose, dialogRef);
 
   useEffect(() => {
     if (!open) return;
@@ -151,18 +174,20 @@ export function SettingsModal({
     <div
       role="dialog"
       aria-modal="true"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-[2px]"
+      className="safe-modal-frame fixed inset-0 z-50 flex items-center justify-center bg-black/45 px-4 backdrop-blur-[2px]"
     >
       <div className="fixed inset-0" onClick={onClose} aria-hidden="true" />
       <div
-        className="relative z-10 max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-3xl border border-[#E4DCCE] bg-[#FAF7F2] p-5 sm:p-6 shadow-2xl dark:border-[#213840] dark:bg-[#0B161A]"
+        ref={dialogRef}
+        tabIndex={-1}
+        className="relative z-10 max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-3xl border border-[#E4DCCE] bg-[#FAF7F2] p-5 sm:p-6 shadow-2xl focus:outline-none dark:border-[#213840] dark:bg-[#0B161A]"
         dir="ltr"
       >
-        <div className="flex items-center justify-between border-b border-[#E4DCCE] pb-3 dark:border-[#213840]">
-          <h2
-            dir={textDir}
-            className="font-display-thaana text-xl font-bold text-[#142126] dark:text-[#F1F5F9]"
-          >
+        <div
+          dir={textDir}
+          className="flex items-center justify-between border-b border-[#E4DCCE] pb-3 dark:border-[#213840]"
+        >
+          <h2 className="font-display-thaana text-xl font-bold text-[#142126] dark:text-[#F1F5F9]">
             {t('ސެޓިންގްސް އަދި ބެކަޕް', 'Settings & Backup', lang)}
           </h2>
           <button
@@ -230,53 +255,69 @@ export function SettingsModal({
               })}
             </div>
 
-            <div
+            <button
+              type="button"
               dir={textDir}
-              className="mt-3 text-xs font-semibold text-[#52636A] dark:text-[#9BB0B8]"
+              onClick={() => setShowTopicDecks((v) => !v)}
+              className="mt-3 flex w-full cursor-pointer items-center justify-between rounded-xl border border-[#E4DCCE] bg-white px-3 py-2 text-xs font-semibold text-[#52636A] transition hover:border-[#0D6E6E]/50 hover:text-[#142126] dark:border-[#213840] dark:bg-[#132329] dark:text-[#9BB0B8] dark:hover:text-[#F1F5F9]"
             >
-              {t('މައުޟޫޢީ ބައިތައް (12):', 'Topic Study Decks (12):', lang)}
-            </div>
-            <div className="mt-1.5 flex flex-wrap gap-1.5">
-              {CATEGORY_KEYS.map((cat) => {
-                const deckKey = categoryToDeckKey(cat);
-                const meta = CATEGORY_META[cat];
-                const active = settings.activeDecks.includes(deckKey);
-                const count = categoryPools?.[cat]?.length;
-                return (
-                  <button
-                    key={deckKey}
-                    type="button"
-                    onClick={() => toggleDeck(deckKey)}
-                    className={`thaana-pill inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-2.5 py-1 text-xs font-semibold transition ${
-                      active
-                        ? 'border-[#0D6E6E] bg-[#0D6E6E] text-white dark:border-[#2DD4BF] dark:bg-[#2DD4BF] dark:text-[#0B161A]'
-                        : 'border-[#E4DCCE] bg-white text-[#52636A] dark:border-[#213840] dark:bg-[#132329] dark:text-[#9BB0B8]'
-                    }`}
-                  >
-                    <CategoryIcon category={cat} className="h-3 w-3 shrink-0" />
-                    <span dir={textDir}>{formatBiLabel(meta.shortLabel, lang)}</span>
-                    {typeof count === 'number' && (
-                      <span dir="ltr" className="font-mono text-[10px] opacity-80">
-                        {count.toLocaleString()}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
+              <span>
+                {t(
+                  `މައުޟޫޢީ ބައިތައް (12)${activeTopicDeckCount > 0 ? ` · ${activeTopicDeckCount} ޙަރަކާތްތެރި` : ''}`,
+                  `Topic Study Decks (12)${activeTopicDeckCount > 0 ? ` · ${activeTopicDeckCount} active` : ''}`,
+                  lang
+                )}
+              </span>
+              {showTopicDecks ? (
+                <ChevronUp className="h-4 w-4 shrink-0" />
+              ) : (
+                <ChevronDown className="h-4 w-4 shrink-0" />
+              )}
+            </button>
+            {showTopicDecks && (
+              <div dir={textDir} className="mt-2 flex flex-wrap gap-1.5">
+                {CATEGORY_KEYS.map((cat) => {
+                  const deckKey = categoryToDeckKey(cat);
+                  const meta = CATEGORY_META[cat];
+                  const active = settings.activeDecks.includes(deckKey);
+                  const count = categoryPools?.[cat]?.length;
+                  return (
+                    <button
+                      key={deckKey}
+                      type="button"
+                      onClick={() => toggleDeck(deckKey)}
+                      className={`thaana-pill inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-2.5 text-xs font-semibold transition ${
+                        active
+                          ? 'border-[#0D6E6E] bg-[#0D6E6E] text-white dark:border-[#2DD4BF] dark:bg-[#2DD4BF] dark:text-[#0B161A]'
+                          : 'border-[#E4DCCE] bg-white text-[#52636A] dark:border-[#213840] dark:bg-[#132329] dark:text-[#9BB0B8]'
+                      }`}
+                    >
+                      <CategoryIcon category={cat} className="h-3 w-3 shrink-0" />
+                      <span>{formatBiLabel(meta.shortLabel, lang)}</span>
+                      {typeof count === 'number' && (
+                        <span dir="ltr" className="font-mono text-[10px] opacity-80">
+                          {count.toLocaleString()}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           {/* Appearance & Language */}
           <div className="space-y-3">
             <button
               type="button"
+              dir={textDir}
               onClick={() =>
                 onUpdateSettings({
                   ...settings,
                   theme: settings.theme === 'light' ? 'dark' : 'light',
                 })
               }
-              className="flex w-full cursor-pointer items-center justify-between rounded-2xl border border-[#E4DCCE] bg-white p-3.5 text-start transition hover:bg-[#F2ECE1]/60 dark:border-[#213840] dark:bg-[#132329]"
+              className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-2xl border border-[#E4DCCE] bg-white p-3.5 text-start transition hover:bg-[#F2ECE1]/60 dark:border-[#213840] dark:bg-[#132329]"
             >
               <div>
                 <div className="text-xs text-[#52636A] dark:text-[#9BB0B8]">
@@ -289,18 +330,21 @@ export function SettingsModal({
                 </div>
               </div>
               {settings.theme === 'light' ? (
-                <Sun className="h-5 w-5 text-amber-500" />
+                <Sun className="h-5 w-5 shrink-0 text-amber-500" />
               ) : (
-                <Moon className="h-5 w-5 text-[#2DD4BF]" />
+                <Moon className="h-5 w-5 shrink-0 text-[#2DD4BF]" />
               )}
             </button>
 
-            <div className="rounded-2xl border border-[#E4DCCE] bg-white p-3.5 dark:border-[#213840] dark:bg-[#132329]">
-              <div className="mb-2 flex items-center justify-between">
+            <div
+              dir={textDir}
+              className="rounded-2xl border border-[#E4DCCE] bg-white p-3.5 dark:border-[#213840] dark:bg-[#132329]"
+            >
+              <div className="mb-2 flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-[#52636A] dark:text-[#9BB0B8]">
                   {t('ބަސް / ލޭބަލް', 'UI Language', lang)}
                 </span>
-                <Languages className="h-4 w-4 text-[#0D6E6E] dark:text-[#2DD4BF]" />
+                <Languages className="h-4 w-4 shrink-0 text-[#0D6E6E] dark:text-[#2DD4BF]" />
               </div>
               <div className="grid grid-cols-2 gap-2" dir="ltr">
                 {UI_LANGUAGE_OPTIONS.map((opt) => {
@@ -316,7 +360,7 @@ export function SettingsModal({
                           uiLanguage: opt.key,
                         })
                       }
-                      className={`cursor-pointer rounded-xl border px-2 py-2 text-xs font-semibold transition ${
+                      className={`cursor-pointer rounded-xl border px-2 py-2 text-xs font-semibold leading-[1.7] transition ${
                         active
                           ? 'border-[#0D6E6E] bg-[#0D6E6E] text-white dark:border-[#2DD4BF] dark:bg-[#2DD4BF] dark:text-[#0B161A]'
                           : 'border-[#E4DCCE] bg-[#FAF7F2] text-[#142126] hover:bg-[#F2ECE1] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#F1F5F9]'
@@ -330,7 +374,10 @@ export function SettingsModal({
             </div>
           </div>
 
-          <label className="flex cursor-pointer items-center justify-between rounded-2xl border border-[#E4DCCE] bg-white p-3.5 dark:border-[#213840] dark:bg-[#132329]">
+          <label
+            dir={textDir}
+            className="flex cursor-pointer items-center justify-between gap-3 rounded-2xl border border-[#E4DCCE] bg-white p-3.5 dark:border-[#213840] dark:bg-[#132329]"
+          >
             <span className="text-sm font-medium text-[#142126] dark:text-[#F1F5F9]">
               {t('ލެޓިން ކިޔާގޮތް ދައްކާ', 'Show Romanized Pronunciation Hints', lang)}
             </span>
@@ -340,11 +387,14 @@ export function SettingsModal({
               onChange={(e) =>
                 onUpdateSettings({ ...settings, showRomanization: e.target.checked })
               }
-              className="h-4 w-4 accent-[#0D6E6E]"
+              className="h-4 w-4 shrink-0 accent-[#0D6E6E]"
             />
           </label>
 
-          <label className="flex cursor-pointer items-center justify-between rounded-2xl border border-[#E4DCCE] bg-white p-3.5 dark:border-[#213840] dark:bg-[#132329]">
+          <label
+            dir={textDir}
+            className="flex cursor-pointer items-center justify-between gap-3 rounded-2xl border border-[#E4DCCE] bg-white p-3.5 dark:border-[#213840] dark:bg-[#132329]"
+          >
             <span className="text-sm font-medium text-[#142126] dark:text-[#F1F5F9]">
               {t('އިނގިރޭސި މާނަ ދައްކާ', 'Show English word translations', lang)}
             </span>
@@ -354,12 +404,15 @@ export function SettingsModal({
               onChange={(e) =>
                 onUpdateSettings({ ...settings, showEnglish: e.target.checked })
               }
-              className="h-4 w-4 accent-[#0D6E6E]"
+              className="h-4 w-4 shrink-0 accent-[#0D6E6E]"
             />
           </label>
 
           {/* Daily Study Reminder (Native Local Notifications) */}
-          <div className="rounded-2xl border border-[#E4DCCE] bg-white p-4 dark:border-[#213840] dark:bg-[#132329]">
+          <div
+            dir={textDir}
+            className="rounded-2xl border border-[#E4DCCE] bg-white p-4 dark:border-[#213840] dark:bg-[#132329]"
+          >
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2">
                 <Bell className="h-4 w-4 shrink-0 text-[#0D6E6E] dark:text-[#2DD4BF]" />
@@ -419,7 +472,10 @@ export function SettingsModal({
           </div>
 
           {/* App Updates (OTA) */}
-          <div className="rounded-2xl border border-[#E4DCCE] bg-white p-4 dark:border-[#213840] dark:bg-[#132329]">
+          <div
+            dir={textDir}
+            className="rounded-2xl border border-[#E4DCCE] bg-white p-4 dark:border-[#213840] dark:bg-[#132329]"
+          >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <div
@@ -495,7 +551,10 @@ export function SettingsModal({
           </div>
 
           {/* JSON Backup */}
-          <div className="rounded-2xl border border-[#E4DCCE] bg-white p-4 dark:border-[#213840] dark:bg-[#132329]">
+          <div
+            dir={textDir}
+            className="rounded-2xl border border-[#E4DCCE] bg-white p-4 dark:border-[#213840] dark:bg-[#132329]"
+          >
             <div className="text-sm font-semibold text-[#142126] dark:text-[#F1F5F9]">
               {t('ޕްރޮގްރެސް ބެކަޕް (JSON)', 'Progress Backup & Restore', lang)}
             </div>
@@ -512,7 +571,7 @@ export function SettingsModal({
                 onClick={handleExport}
                 className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#0D6E6E] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#095555] dark:bg-[#2DD4BF] dark:text-[#0B161A]"
               >
-                <Download className="h-4 w-4" />
+                <Download className="h-4 w-4 shrink-0" />
                 <span>{t('ބެކަޕް ޑައުންލޯޑް', 'Export JSON', lang)}</span>
               </button>
 
@@ -521,7 +580,7 @@ export function SettingsModal({
                 onClick={() => fileRef.current?.click()}
                 className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#E4DCCE] bg-[#FAF7F2] px-3.5 py-2 text-xs font-semibold text-[#142126] hover:bg-[#F2ECE1] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#F1F5F9]"
               >
-                <Upload className="h-4 w-4" />
+                <Upload className="h-4 w-4 shrink-0" />
                 <span>{t('ބެކަޕް އަޕްލޯޑް', 'Import JSON', lang)}</span>
               </button>
               <input
@@ -544,7 +603,10 @@ export function SettingsModal({
 
           {/* Dataset Pipeline Audit */}
           {report && (
-            <div className="rounded-2xl border border-[#E4DCCE] bg-[#F2ECE1]/60 p-4 text-xs dark:border-[#213840] dark:bg-[#132329]/70">
+            <div
+              dir={textDir}
+              className="rounded-2xl border border-[#E4DCCE] bg-[#F2ECE1]/60 p-4 text-xs dark:border-[#213840] dark:bg-[#132329]/70"
+            >
               <div className="mb-2 flex items-center gap-1.5 font-semibold text-[#142126] dark:text-[#F1F5F9]">
                 <Database className="h-4 w-4 text-[#0D6E6E] dark:text-[#2DD4BF]" />
                 <span>

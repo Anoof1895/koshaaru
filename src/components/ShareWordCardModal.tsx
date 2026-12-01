@@ -15,14 +15,20 @@ import type {
 } from '../types/dictionary.ts';
 import { getUiDirection, t } from '../lib/labels.ts';
 import {
-  buildWordCardFilename,
-  canvasToPngBlob,
-  renderWordCardToCanvas,
-} from '../lib/wordCardCanvas.ts';
-import {
   canUseNativeOrWebShare,
   shareWordCardFile,
 } from '../lib/native.ts';
+import { useOverlayDialog } from '../hooks/useOverlayDialog.ts';
+
+type WordCardCanvasModule = typeof import('../lib/wordCardCanvas.ts');
+let wordCardCanvasPromise: Promise<WordCardCanvasModule> | null = null;
+
+function loadWordCardCanvas(): Promise<WordCardCanvasModule> {
+  if (!wordCardCanvasPromise) {
+    wordCardCanvasPromise = import('../lib/wordCardCanvas.ts');
+  }
+  return wordCardCanvasPromise;
+}
 
 interface Props {
   entry: DictionaryEntry | null;
@@ -38,10 +44,13 @@ export function ShareWordCardModal({
   onClose,
 }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
   const [cardTheme, setCardTheme] = useState<ThemeMode>(defaultTheme);
   const [copied, setCopied] = useState(false);
   const [rendering, setRendering] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+
+  useOverlayDialog(Boolean(entry), onClose, dialogRef);
 
   useEffect(() => {
     setCardTheme(defaultTheme);
@@ -54,12 +63,17 @@ export function ShareWordCardModal({
     setStatusMsg(null);
     setCopied(false);
 
-    renderWordCardToCanvas(canvasRef.current, entry, {
-      theme: cardTheme,
-      lang,
-    }).finally(() => {
-      if (active) setRendering(false);
-    });
+    loadWordCardCanvas()
+      .then((mod) => {
+        if (!active || !canvasRef.current) return;
+        return mod.renderWordCardToCanvas(canvasRef.current, entry, {
+          theme: cardTheme,
+          lang,
+        });
+      })
+      .finally(() => {
+        if (active) setRendering(false);
+      });
 
     return () => {
       active = false;
@@ -69,7 +83,6 @@ export function ShareWordCardModal({
   if (!entry) return null;
 
   const textDir = getUiDirection(lang);
-  const filename = buildWordCardFilename(entry);
   const canCopyClipboard =
     typeof navigator !== 'undefined' &&
     Boolean(navigator.clipboard?.write) &&
@@ -79,12 +92,13 @@ export function ShareWordCardModal({
 
   const handleDownload = async () => {
     if (!canvasRef.current) return;
-    const blob = await canvasToPngBlob(canvasRef.current);
+    const mod = await loadWordCardCanvas();
+    const blob = await mod.canvasToPngBlob(canvasRef.current);
     if (!blob) return;
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = filename;
+    a.download = mod.buildWordCardFilename(entry);
     a.click();
     URL.revokeObjectURL(url);
     setStatusMsg(
@@ -95,7 +109,8 @@ export function ShareWordCardModal({
   const handleCopyImage = async () => {
     if (!canvasRef.current || !canCopyClipboard) return;
     try {
-      const blob = await canvasToPngBlob(canvasRef.current);
+      const mod = await loadWordCardCanvas();
+      const blob = await mod.canvasToPngBlob(canvasRef.current);
       if (!blob) return;
       await navigator.clipboard.write([
         new ClipboardItem({ 'image/png': blob }),
@@ -112,14 +127,20 @@ export function ShareWordCardModal({
 
   const handleNativeShare = async () => {
     if (!canvasRef.current) return;
-    const blob = await canvasToPngBlob(canvasRef.current);
+    const mod = await loadWordCardCanvas();
+    const blob = await mod.canvasToPngBlob(canvasRef.current);
     if (!blob) return;
     const title = `${entry.headword} — Koshaaru`;
     const text = entry.enGloss
       ? `${entry.headword} (${entry.romanized}): ${entry.enGloss}`
       : entry.headword;
 
-    const shared = await shareWordCardFile(blob, filename, title, text);
+    const shared = await shareWordCardFile(
+      blob,
+      mod.buildWordCardFilename(entry),
+      title,
+      text
+    );
     if (shared) return;
     await handleDownload();
   };
@@ -128,11 +149,13 @@ export function ShareWordCardModal({
     <div
       role="dialog"
       aria-modal="true"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[2px]"
+      className="safe-modal-frame fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4 backdrop-blur-[2px]"
     >
       <div className="fixed inset-0" onClick={onClose} aria-hidden="true" />
       <div
-        className="relative z-10 flex max-h-[92vh] w-full max-w-md flex-col overflow-hidden rounded-3xl border border-[#E4DCCE] bg-[#FAF7F2] shadow-2xl dark:border-[#213840] dark:bg-[#0B161A]"
+        ref={dialogRef}
+        tabIndex={-1}
+        className="relative z-10 flex max-h-[92dvh] w-full max-w-md flex-col overflow-hidden rounded-3xl border border-[#E4DCCE] bg-[#FAF7F2] shadow-2xl focus:outline-none dark:border-[#213840] dark:bg-[#0B161A]"
         dir="ltr"
       >
         {/* Modal Header */}
@@ -216,7 +239,7 @@ export function ShareWordCardModal({
         </div>
 
         {/* Actions Footer */}
-        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[#E4DCCE] bg-white/90 px-4 py-3 dark:border-[#213840] dark:bg-[#132329]/90">
+        <div className="safe-bottom-bar flex flex-wrap items-center justify-end gap-2 border-t border-[#E4DCCE] bg-white/90 px-4 pt-3 dark:border-[#213840] dark:bg-[#132329]/90">
           {canCopyClipboard && (
             <button
               type="button"

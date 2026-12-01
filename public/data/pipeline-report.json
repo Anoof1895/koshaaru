@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-21T12:54:22.203Z",
+  "generatedAt": "2026-12-01T15:08:28.156Z",
   "rawEntryCount": 38778,
   "canonicalEntryCount": 38719,
   "mergedDuplicateGroups": 59,
@@ -61,5 +61,6 @@
     "home_crafts": 2699,
     "clothing": 1121,
     "people_emotions": 1791
-  }
+  },
+  "corpusHash": "54346a2a1713fe42"
 }

@@ -116,6 +116,16 @@ export async function setCachedDictPart(
   await db.put('dict_cache', { key, version, data });
 }
 
+/**
+ * Clears the legacy IndexedDB `dict_cache` store to reclaim ~15-30 MB of duplicated
+ * offline storage now that Web PWA relies on Workbox CacheStorage and Capacitor
+ * Android uses `koshaaru-corpus-v1` CacheStorage.
+ */
+export async function clearLegacyDictCache(): Promise<void> {
+  const db = await getDb();
+  await db.clear('dict_cache');
+}
+
 export async function getMetaValue<T>(key: string): Promise<T | null> {
   const db = await getDb();
   const row = await db.get('meta', key);
@@ -145,10 +155,6 @@ export async function saveSettings(settings: UserSettings): Promise<void> {
   try {
     localStorage.setItem('dhivehi_hub_theme', settings.theme);
     localStorage.setItem('dhivehi_hub_lang', settings.uiLanguage);
-    localStorage.setItem(
-      'dhivehi_hub_topics_expanded',
-      String(settings.topicsExpanded ?? true)
-    );
   } catch {
     // Ignore storage quota / private mode warnings
   }

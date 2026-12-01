@@ -42,7 +42,7 @@ jobs:
       - name: Build web bundle
         run: npm run build
 
-      - name: Package OTA bundle & manifest
+      - name: Package OTA bundles & manifest
         id: package
         run: |
           VERSION="${{ inputs.version }}"
@@ -50,24 +50,44 @@ jobs:
             VERSION=$(node -p "require('./package.json').version")
           fi
           VERSION="${VERSION#v}"
+          CORPUS_HASH=$(node -p "require('./dist/data/pipeline-report.json').corpusHash || require('./dist/data/pipeline-report.json').generatedAt")
+
+          # 1. Full OTA bundle (backward-compatible for older clients & corpus updates)
           (cd dist && zip -r ../ota-bundle.zip .)
           SHA256=$(sha256sum ota-bundle.zip | awk '{print $1}')
+
+          # 2. Code-only OTA bundle (~95% smaller: excludes heavy static corpus JSONs, keeps pipeline-report.json)
+          (cd dist && zip -r ../ota-bundle-code.zip . \
+            -x "data/dictionary-core.json" \
+            -x "data/dictionary-links.json" \
+            -x "data/game-pools.json")
+          CODE_SHA256=$(sha256sum ota-bundle-code.zip | awk '{print $1}')
+
           PUBLISHED_AT=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
           TAG="v${VERSION}"
           BUNDLE_URL="https://github.com/${{ github.repository }}/releases/download/${TAG}/ota-bundle.zip"
+          CODE_BUNDLE_URL="https://github.com/${{ github.repository }}/releases/download/${TAG}/ota-bundle-code.zip"
+
           node -e '
             const fs = require("fs");
             const manifest = {
               version: process.argv[1],
               url: process.argv[2],
               sha256: process.argv[3],
-              publishedAt: process.argv[4],
+              codeOnlyUrl: process.argv[4],
+              codeOnlySha256: process.argv[5],
+              corpusHash: process.argv[6],
+              publishedAt: process.argv[7],
             };
             fs.writeFileSync("ota-manifest.json", JSON.stringify(manifest, null, 2) + "\n");
-          ' "$VERSION" "$BUNDLE_URL" "$SHA256" "$PUBLISHED_AT"
+          ' "$VERSION" "$BUNDLE_URL" "$SHA256" "$CODE_BUNDLE_URL" "$CODE_SHA256" "$CORPUS_HASH" "$PUBLISHED_AT"
+
+          ls -lh ota-bundle.zip ota-bundle-code.zip
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
           echo "sha256=${SHA256}" >> "$GITHUB_OUTPUT"
+          echo "code_sha256=${CODE_SHA256}" >> "$GITHUB_OUTPUT"
+          echo "corpus_hash=${CORPUS_HASH}" >> "$GITHUB_OUTPUT"
           cat ota-manifest.json
 
       - name: Publish OTA Release Assets
@@ -77,9 +97,12 @@ jobs:
           name: "Koshaaru ${{ steps.package.outputs.tag }}"
           body: |
             Automated OTA web bundle release for Koshaaru `${{ steps.package.outputs.version }}`.
-            - Bundle SHA-256: `${{ steps.package.outputs.sha256 }}`
+            - Code-only OTA SHA-256: `${{ steps.package.outputs.code_sha256 }}`
+            - Full Bundle SHA-256: `${{ steps.package.outputs.sha256 }}`
+            - Corpus Hash: `${{ steps.package.outputs.corpus_hash }}`
           draft: false
           prerelease: false
           files: |
+            ota-bundle-code.zip
             ota-bundle.zip
             ota-manifest.json

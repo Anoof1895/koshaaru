@@ -1,3 +1,4 @@
+import { fetchCorpusAssetJson } from '../lib/corpusCache.ts';
 import { hydrateEntry, type CompactEntry } from '../lib/hydrate.ts';
 import {
   buildSearchIndex,
@@ -10,10 +11,7 @@ import {
   latinToThaanaPhonetic,
   normalizeLatinQuery,
 } from '../lib/thaana.ts';
-import {
-  getCachedDictPart,
-  setCachedDictPart,
-} from '../storage/db.ts';
+import { clearLegacyDictCache } from '../storage/db.ts';
 import type {
   DictionaryEntry,
   GamePools,
@@ -22,80 +20,103 @@ import type {
 } from '../types/dictionary.ts';
 
 let entries: DictionaryEntry[] = [];
-let links: number[][] = [];
+let links: number[][] | null = null;
+let linksPromise: Promise<number[][]> | null = null;
 let gamePools: GamePools | null = null;
 let report: PipelineReport | null = null;
+let corpusKey = '';
 
 const headwordToId = new Map<string, number>();
 let searchIndex: SearchIndex | null = null;
 let wordle4ValidSet = new Set<number>();
+let initPromise: Promise<void> | null = null;
 let initialized = false;
 
-async function ensureInitialized() {
-  if (initialized) return;
+function getSearchIndex(): SearchIndex {
+  if (!searchIndex) {
+    searchIndex = buildSearchIndex(entries);
+  }
+  return searchIndex;
+}
 
+async function ensureLinksLoaded(): Promise<number[][]> {
+  if (links) return links;
+  if (!linksPromise) {
+    linksPromise = fetchCorpusAssetJson<number[][]>(
+      'dictionary-links.json',
+      corpusKey
+    )
+      .then((loaded) => {
+        links = loaded;
+        return loaded;
+      })
+      .catch(() => {
+        linksPromise = null;
+        return [];
+      });
+  }
+  return linksPromise;
+}
+
+async function runInitialize(): Promise<void> {
   const reportResp = await fetch('/data/pipeline-report.json');
   if (!reportResp.ok) throw new Error('Failed to load pipeline-report.json');
   report = (await reportResp.json()) as PipelineReport;
-  const version = report.generatedAt;
+  corpusKey = report.corpusHash ?? report.generatedAt;
 
-  let [cachedCore, cachedLinks, cachedPools] = await Promise.all([
-    getCachedDictPart<CompactEntry[]>('core', version).catch(() => null),
-    getCachedDictPart<number[][]>('links', version).catch(() => null),
-    getCachedDictPart<GamePools>('pools', version).catch(() => null),
+  // Load core + pools only during boot; dictionary-links.json (579 KB) loads lazily on drawer open
+  const [rawCore, loadedPools] = await Promise.all([
+    fetchCorpusAssetJson<CompactEntry[]>('dictionary-core.json', corpusKey),
+    fetchCorpusAssetJson<GamePools>('game-pools.json', corpusKey),
   ]);
 
-  if (!cachedCore || !cachedLinks || !cachedPools) {
-    const [coreRes, linksRes, poolsRes] = await Promise.all([
-      fetch('/data/dictionary-core.json'),
-      fetch('/data/dictionary-links.json'),
-      fetch('/data/game-pools.json'),
-    ]);
-    if (!coreRes.ok || !linksRes.ok || !poolsRes.ok) {
-      throw new Error('Failed to fetch compiled Radheef dictionary assets');
-    }
-    [cachedCore, cachedLinks, cachedPools] = (await Promise.all([
-      coreRes.json(),
-      linksRes.json(),
-      poolsRes.json(),
-    ])) as [CompactEntry[], number[][], GamePools];
-
-    // Cache in IndexedDB in background (ignore quota issues)
-    Promise.all([
-      setCachedDictPart('core', version, cachedCore),
-      setCachedDictPart('links', version, cachedLinks),
-      setCachedDictPart('pools', version, cachedPools),
-    ]).catch(() => {});
-  }
-
-  entries = cachedCore.map(hydrateEntry);
-  links = cachedLinks;
-  gamePools = cachedPools;
+  // Hydrate immediately without retaining rawCore so V8 can GC the compact array right away
+  entries = rawCore.map(hydrateEntry);
+  gamePools = loadedPools;
   wordle4ValidSet = new Set(gamePools.wordle4ValidIds);
 
   headwordToId.clear();
   for (let i = 0; i < entries.length; i++) {
     headwordToId.set(entries[i].headword, entries[i].id);
   }
-  searchIndex = buildSearchIndex(entries);
 
   initialized = true;
+
+  // Warm up SearchIndex after initial paint so DailyWordsView is never blocked by indexing
+  setTimeout(() => {
+    if (initialized && !searchIndex) {
+      getSearchIndex();
+    }
+  }, 1500);
+
+  // Reclaim legacy IndexedDB dict_cache (~15-30 MB) in background
+  void clearLegacyDictCache().catch(() => {});
+}
+
+async function ensureInitialized(): Promise<void> {
+  if (initialized) return;
+  if (!initPromise) {
+    initPromise = runInitialize().catch((err) => {
+      initPromise = null;
+      throw err;
+    });
+  }
+  return initPromise;
 }
 
 function runSearch(filters: SearchFilters, offset: number, limit: number) {
-  if (!searchIndex) {
-    return { total: 0, items: [], entries: [] };
-  }
-  return executeSearch(searchIndex, filters, offset, limit);
+  const idx = getSearchIndex();
+  return executeSearch(idx, filters, offset, limit);
 }
 
-function getEntryDetail(id: number) {
+async function getEntryDetail(id: number) {
   const entry = entries[id];
   if (!entry) return null;
+  const loadedLinks = await ensureLinksLoaded();
   const mapIds = (ids: number[]) =>
     ids.map((x) => entries[x]).filter((x): x is DictionaryEntry => Boolean(x));
 
-  const backlinkIds = links[id] ?? [];
+  const backlinkIds = loadedLinks[id] ?? [];
   return {
     entry,
     familyEntries: mapIds(entry.familyIds),
@@ -108,9 +129,9 @@ function getEntryDetail(id: number) {
   };
 }
 
-function getRandomEntryDetail(payload?: Record<string, unknown>) {
-  if (!searchIndex) return null;
-  const randomId = pickRandomEntryId(searchIndex, {
+async function getRandomEntryDetail(payload?: Record<string, unknown>) {
+  const idx = getSearchIndex();
+  const randomId = pickRandomEntryId(idx, {
     filters: payload?.filters as SearchFilters | undefined,
     excludeIds: (payload?.excludeIds as number[] | undefined) ?? [],
     preferRich: payload?.preferRich !== false,
@@ -122,6 +143,7 @@ function getRandomEntryDetail(payload?: Record<string, unknown>) {
 function autocompleteHeadwords(query: string, limit: number = 10) {
   const q = query.trim();
   if (!q) return [];
+  const idx = getSearchIndex();
   const isTh = hasThaana(q);
   const ph = isTh ? q : latinToThaanaPhonetic(q);
   const romQ = isTh ? '' : normalizeLatinQuery(q);
@@ -134,8 +156,8 @@ function autocompleteHeadwords(query: string, limit: number = 10) {
     if (e.headword === q || e.headword === ph) score = 1000;
     else if (e.headword.startsWith(q) || (ph && e.headword.startsWith(ph)))
       score = 700 - e.headword.length;
-    else if (romQ && searchIndex && searchIndex.normalizedRomans[i].startsWith(romQ))
-      score = 500 - searchIndex.normalizedRomans[i].length;
+    else if (romQ && idx.normalizedRomans[i].startsWith(romQ))
+      score = 500 - idx.normalizedRomans[i].length;
     else if (e.headword.includes(q) || (ph && e.headword.includes(ph)))
       score = 300 - e.headword.length;
     if (score > 0) {
@@ -178,15 +200,15 @@ self.onmessage = async (ev: MessageEvent) => {
         break;
       }
       case 'getEntryDetail':
-        result = getEntryDetail(Number(payload?.id));
+        result = await getEntryDetail(Number(payload?.id));
         break;
       case 'getRandomEntryDetail':
-        result = getRandomEntryDetail(payload);
+        result = await getRandomEntryDetail(payload);
         break;
       case 'getByHeadword': {
         const hw = String(payload?.headword ?? '').trim();
         const id = headwordToId.get(hw);
-        result = id !== undefined ? getEntryDetail(id) : null;
+        result = id !== undefined ? await getEntryDetail(id) : null;
         break;
       }
       case 'checkWordleGuess': {

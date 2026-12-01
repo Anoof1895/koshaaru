@@ -1,4 +1,4 @@
-import { Fragment } from 'react';
+import { Fragment, memo, useMemo } from 'react';
 import { stripThaanaPunctuation } from '../lib/thaana.ts';
 
 interface Props {
@@ -8,14 +8,14 @@ interface Props {
   onSelectHeadword: (headword: string) => void;
 }
 
-export function SenseText({
+export const SenseText = memo(function SenseText({
   text,
   currentHeadword,
   headwordSet,
   onSelectHeadword,
 }: Props) {
   // Split preserving whitespace and newlines so multi-paragraph Radheef entries stay faithful
-  const parts = text.split(/(\s+)/);
+  const parts = useMemo(() => text.split(/(\s+)/), [text]);
 
   return (
     <span dir="rtl" className="thaana-reading whitespace-pre-line">
@@ -57,4 +57,4 @@ export function SenseText({
       })}
     </span>
   );
-}
+});

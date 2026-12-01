@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Brain,
   CheckCircle2,
@@ -11,7 +11,7 @@ import type { DictionaryEntry, UserSettings } from '../types/dictionary.ts';
 import type { ReviewPreviewOption, StoredSrsCard, Grade } from '../lib/fsrs.ts';
 import { previewSrsRatings } from '../lib/fsrs.ts';
 import { formatInterval } from '../lib/date.ts';
-import { t } from '../lib/labels.ts';
+import { getUiDirection, t } from '../lib/labels.ts';
 import { EnglishSummary } from '../components/EnglishSummary.tsx';
 import { MetadataBadges } from '../components/MetadataBadges.tsx';
 import { SenseText } from '../components/SenseText.tsx';
@@ -23,6 +23,7 @@ interface Props {
   knownIds: number[];
   entriesById: Record<number, DictionaryEntry>;
   headwordSet: Set<string>;
+  onEnsureEntries?: (ids: number[]) => unknown;
   onRateCard: (entryId: number, grade: Grade) => Promise<void>;
   onMarkKnown: (entryId: number) => void;
   onUnmarkKnown: (entryId: number) => void;
@@ -31,6 +32,8 @@ interface Props {
   onInspectHeadword: (hw: string) => void;
   onNavigateDaily: () => void;
 }
+
+const KNOWN_PAGE_SIZE = 60;
 
 const GRADE_STYLES: Record<number, string> = {
   1: 'border-rose-300 bg-rose-50 text-rose-800 hover:bg-rose-100 dark:border-rose-500/35 dark:bg-rose-950/30 dark:text-rose-300',
@@ -45,6 +48,7 @@ export function ReviewView({
   knownIds,
   entriesById,
   headwordSet,
+  onEnsureEntries,
   onRateCard,
   onMarkKnown,
   onUnmarkKnown,
@@ -54,9 +58,22 @@ export function ReviewView({
   onNavigateDaily,
 }: Props) {
   const lang = settings.uiLanguage;
+  const textDir = getUiDirection(lang);
   const [revealed, setRevealed] = useState(false);
   const [previews, setPreviews] = useState<ReviewPreviewOption[]>([]);
   const [activeTab, setActiveTab] = useState<'queue' | 'deck' | 'known'>('queue');
+  const [knownLimit, setKnownLimit] = useState(KNOWN_PAGE_SIZE);
+
+  const visibleKnownIds = knownIds.slice(0, knownLimit);
+
+  // Lazily fetch missing entry metadata for visible Known Words (supports >120 known words)
+  useEffect(() => {
+    if (activeTab !== 'known' || !onEnsureEntries) return;
+    const missing = visibleKnownIds.filter((id) => !entriesById[id]);
+    if (missing.length > 0) {
+      void onEnsureEntries(missing);
+    }
+  }, [activeTab, visibleKnownIds.join(','), entriesById, onEnsureEntries]);
 
   const now = new Date();
   const dueCards = srsCards
@@ -81,70 +98,124 @@ export function ReviewView({
     };
   }, [currentCard]);
 
+  // Desktop keyboard shortcuts for fast FSRS sessions (Space/Enter to reveal, 1-4 to rate)
+  const shortcutRef = useRef<(e: KeyboardEvent) => void>(() => {});
+  shortcutRef.current = (e: KeyboardEvent) => {
+    if (activeTab !== 'queue' || !currentCard || !currentEntry) return;
+    if (document.querySelector('[aria-modal="true"]')) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+    const target = e.target;
+    if (
+      target instanceof Element &&
+      (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) ||
+        (target instanceof HTMLElement && target.isContentEditable))
+    ) {
+      return;
+    }
+
+    if (!revealed && (e.key === ' ' || e.key === 'Enter')) {
+      const activeEl = document.activeElement;
+      if (activeEl instanceof HTMLElement && activeEl.closest('header, nav, aside')) {
+        return;
+      }
+      e.preventDefault();
+      void triggerHaptic('light');
+      setRevealed(true);
+      return;
+    }
+
+    if (revealed && ['1', '2', '3', '4'].includes(e.key)) {
+      const idx = Number(e.key) - 1;
+      const opt = previews[idx];
+      if (!opt) return;
+      e.preventDefault();
+      void triggerHaptic('medium');
+      void onRateCard(currentEntry.id, opt.grade);
+    }
+  };
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => shortcutRef.current(e);
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
   return (
-    <div className="space-y-6">
-      {/* Summary Header */}
-      <section className="grid gap-3 sm:grid-cols-3">
-        <div className="rounded-2xl border border-[#E4DCCE] bg-white p-4 dark:border-[#213840] dark:bg-[#132329]">
-          <div className="text-xs font-medium text-[#52636A] dark:text-[#9BB0B8]">
-            {t('މިހާރު މުރާޖަޢާ ކުރަންޖެހޭ', 'Due for Review', lang)}
+    <div className="space-y-4 sm:space-y-6">
+      {/* Compact 3-Column Summary Strip (fits mobile without pushing rating controls offscreen) */}
+      <section dir={textDir} className="grid grid-cols-3 gap-2 sm:gap-3">
+        <div className="rounded-2xl border border-[#E4DCCE] bg-white p-2.5 sm:p-4 dark:border-[#213840] dark:bg-[#132329]">
+          <div className="text-[11px] sm:text-xs font-medium leading-snug text-[#52636A] dark:text-[#9BB0B8]">
+            {t('މުރާޖަޢާ ޖެހޭ', 'Due Now', lang)}
           </div>
-          <div className="mt-1 text-2xl font-bold text-[#0D6E6E] dark:text-[#2DD4BF]">
+          <div
+            dir="ltr"
+            className="mt-0.5 sm:mt-1 text-xl sm:text-2xl font-bold text-[#0D6E6E] dark:text-[#2DD4BF]"
+          >
             {dueCards.length}
           </div>
         </div>
-        <div className="rounded-2xl border border-[#E4DCCE] bg-white p-4 dark:border-[#213840] dark:bg-[#132329]">
-          <div className="text-xs font-medium text-[#52636A] dark:text-[#9BB0B8]">
-            {t('FSRS ތާވަލުގައިވާ ބަސް', 'Active FSRS Cards', lang)}
+        <div className="rounded-2xl border border-[#E4DCCE] bg-white p-2.5 sm:p-4 dark:border-[#213840] dark:bg-[#132329]">
+          <div className="text-[11px] sm:text-xs font-medium leading-snug text-[#52636A] dark:text-[#9BB0B8]">
+            {t('FSRS ކާޑު', 'Active FSRS', lang)}
           </div>
-          <div className="mt-1 text-2xl font-bold text-[#142126] dark:text-[#F1F5F9]">
+          <div
+            dir="ltr"
+            className="mt-0.5 sm:mt-1 text-xl sm:text-2xl font-bold text-[#142126] dark:text-[#F1F5F9]"
+          >
             {srsCards.length}
           </div>
         </div>
-        <div className="rounded-2xl border border-[#E4DCCE] bg-white p-4 dark:border-[#213840] dark:bg-[#132329]">
-          <div className="text-xs font-medium text-[#52636A] dark:text-[#9BB0B8]">
-            {t('ކުރިން އެނގޭ ބަސްތައް', 'Marked Known', lang)}
+        <div className="rounded-2xl border border-[#E4DCCE] bg-white p-2.5 sm:p-4 dark:border-[#213840] dark:bg-[#132329]">
+          <div className="text-[11px] sm:text-xs font-medium leading-snug text-[#52636A] dark:text-[#9BB0B8]">
+            {t('އެނގޭ ބަސް', 'Known', lang)}
           </div>
-          <div className="mt-1 text-2xl font-bold text-[#D95D39] dark:text-[#FB923C]">
+          <div
+            dir="ltr"
+            className="mt-0.5 sm:mt-1 text-xl sm:text-2xl font-bold text-[#D95D39] dark:text-[#FB923C]"
+          >
             {knownIds.length}
           </div>
         </div>
       </section>
 
-      {/* Sub-tabs */}
-      <div className="flex flex-wrap gap-2">
+      {/* Single-Row Sub-tabs */}
+      <div
+        dir={textDir}
+        className="grid grid-cols-3 gap-1.5 sm:flex sm:flex-wrap sm:gap-2"
+      >
         <button
           type="button"
           onClick={() => setActiveTab('queue')}
-          className={`cursor-pointer rounded-xl px-4 py-2 text-xs font-semibold transition ${
+          className={`thaana-pill cursor-pointer rounded-xl px-2 sm:px-4 py-1.5 sm:py-2 text-center text-[11px] sm:text-xs font-semibold transition ${
             activeTab === 'queue'
               ? 'bg-[#0D6E6E] text-white dark:bg-[#2DD4BF] dark:text-[#0B161A]'
               : 'border border-[#E4DCCE] bg-white text-[#52636A] dark:border-[#213840] dark:bg-[#132329] dark:text-[#9BB0B8]'
           }`}
         >
-          {t(`މުރާޖަޢާ ކިއު (${dueCards.length})`, `Review Queue (${dueCards.length})`, lang)}
+          {t(`ކިއު (${dueCards.length})`, `Queue (${dueCards.length})`, lang)}
         </button>
         <button
           type="button"
           onClick={() => setActiveTab('deck')}
-          className={`cursor-pointer rounded-xl px-4 py-2 text-xs font-semibold transition ${
+          className={`thaana-pill cursor-pointer rounded-xl px-2 sm:px-4 py-1.5 sm:py-2 text-center text-[11px] sm:text-xs font-semibold transition ${
             activeTab === 'deck'
               ? 'bg-[#0D6E6E] text-white dark:bg-[#2DD4BF] dark:text-[#0B161A]'
               : 'border border-[#E4DCCE] bg-white text-[#52636A] dark:border-[#213840] dark:bg-[#132329] dark:text-[#9BB0B8]'
           }`}
         >
-          {t(`ހުރިހާ ކާޑު (${srsCards.length})`, `All Cards (${srsCards.length})`, lang)}
+          {t(`ހުރިހާ (${srsCards.length})`, `All Cards (${srsCards.length})`, lang)}
         </button>
         <button
           type="button"
           onClick={() => setActiveTab('known')}
-          className={`cursor-pointer rounded-xl px-4 py-2 text-xs font-semibold transition ${
+          className={`thaana-pill cursor-pointer rounded-xl px-2 sm:px-4 py-1.5 sm:py-2 text-center text-[11px] sm:text-xs font-semibold transition ${
             activeTab === 'known'
               ? 'bg-[#0D6E6E] text-white dark:bg-[#2DD4BF] dark:text-[#0B161A]'
               : 'border border-[#E4DCCE] bg-white text-[#52636A] dark:border-[#213840] dark:bg-[#132329] dark:text-[#9BB0B8]'
           }`}
         >
-          {t(`އެނގޭ ބަސްތައް (${knownIds.length})`, `Known Words (${knownIds.length})`, lang)}
+          {t(`އެނގޭ (${knownIds.length})`, `Known (${knownIds.length})`, lang)}
         </button>
       </div>
 
@@ -152,7 +223,10 @@ export function ReviewView({
       {activeTab === 'queue' && (
         <section>
           {!currentCard || !currentEntry ? (
-            <div className="rounded-3xl border border-[#E4DCCE] bg-white p-8 text-center dark:border-[#213840] dark:bg-[#132329]">
+            <div
+              dir={textDir}
+              className="rounded-3xl border border-[#E4DCCE] bg-white p-8 text-center dark:border-[#213840] dark:bg-[#132329]"
+            >
               <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-500/12 text-emerald-600 dark:text-emerald-400">
                 <CheckCircle2 className="h-6 w-6" />
               </div>
@@ -182,10 +256,13 @@ export function ReviewView({
               </button>
             </div>
           ) : (
-            <div className="rounded-3xl border border-[#E4DCCE] bg-white p-6 shadow-sm dark:border-[#213840] dark:bg-[#132329]">
-              <div className="flex items-center justify-between text-xs text-[#52636A] dark:text-[#9BB0B8]">
+            <div className="rounded-3xl border border-[#E4DCCE] bg-white p-4 sm:p-6 shadow-sm dark:border-[#213840] dark:bg-[#132329]">
+              <div
+                dir={textDir}
+                className="flex items-center justify-between text-xs text-[#52636A] dark:text-[#9BB0B8]"
+              >
                 <span className="flex items-center gap-1.5">
-                  <Brain className="h-4 w-4 text-[#0D6E6E] dark:text-[#2DD4BF]" />
+                  <Brain className="h-4 w-4 shrink-0 text-[#0D6E6E] dark:text-[#2DD4BF]" />
                   {t('FSRS މުރާޖަޢާ ކާޑު', 'FSRS Review Card', lang)}
                 </span>
                 <span>
@@ -193,40 +270,46 @@ export function ReviewView({
                 </span>
               </div>
 
-              <div className="my-6 text-center">
+              <div className="my-4 sm:my-6 text-center">
                 <button
                   type="button"
                   dir="rtl"
                   onClick={() => onInspectId(currentEntry.id)}
-                  className="font-display-thaana cursor-pointer text-4xl sm:text-5xl font-bold text-[#142126] transition hover:text-[#0D6E6E] dark:text-[#F1F5F9] dark:hover:text-[#2DD4BF]"
+                  className="font-display-thaana cursor-pointer text-3xl sm:text-5xl font-bold text-[#142126] transition hover:text-[#0D6E6E] dark:text-[#F1F5F9] dark:hover:text-[#2DD4BF]"
                 >
                   {currentEntry.headword}
                 </button>
                 {settings.showRomanization && currentEntry.romanized && (
                   <p
-                    className="mt-2 font-mono text-xs text-[#52636A] dark:text-[#9BB0B8]"
+                    className="mt-1.5 sm:mt-2 font-mono text-xs text-[#52636A] dark:text-[#9BB0B8]"
                     dir="ltr"
                   >
                     /{currentEntry.romanized}/
                   </p>
                 )}
-                <div className="mt-3 flex justify-center">
+                <div className="mt-2.5 flex justify-center">
                   <MetadataBadges entry={currentEntry} lang={lang} compact />
                 </div>
               </div>
 
               {!revealed ? (
-                <div className="flex flex-wrap items-center justify-center gap-3">
+                <div className="flex flex-wrap items-center justify-center gap-2.5 sm:gap-3">
                   <button
                     type="button"
                     onClick={() => {
                       void triggerHaptic('light');
                       setRevealed(true);
                     }}
-                    className="inline-flex cursor-pointer items-center gap-2 rounded-2xl bg-[#0D6E6E] px-6 py-3 text-sm font-bold text-white transition hover:bg-[#095555] dark:bg-[#2DD4BF] dark:text-[#0B161A]"
+                    className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-2xl bg-[#0D6E6E] px-6 py-2.5 text-sm font-bold text-white transition hover:bg-[#095555] dark:bg-[#2DD4BF] dark:text-[#0B161A]"
                   >
                     <Eye className="h-4 w-4" />
-                    <span>{t('މާނަ ދައްކާ', 'Reveal Meaning', lang)}</span>
+                    <span dir={textDir}>{t('މާނަ ދައްކާ', 'Reveal Meaning', lang)}</span>
+                    <kbd
+                      dir="ltr"
+                      className="hidden sm:inline-block rounded bg-black/15 px-1.5 py-0.5 font-mono text-[10px]"
+                    >
+                      Space
+                    </kbd>
                   </button>
                   <button
                     type="button"
@@ -234,24 +317,24 @@ export function ReviewView({
                       void triggerHaptic('medium');
                       onMarkKnown(currentEntry.id);
                     }}
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-2xl border border-[#E4DCCE] bg-[#FAF7F2] px-4 py-3 text-xs font-semibold text-[#52636A] hover:border-[#D95D39] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#9BB0B8]"
+                    className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-2xl border border-[#E4DCCE] bg-[#FAF7F2] px-4 py-2.5 text-xs font-semibold text-[#52636A] hover:border-[#D95D39] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#9BB0B8]"
                   >
                     <CheckCircle2 className="h-4 w-4" />
-                    <span>{t('މި ބަސް އެނގޭ', 'Already Known', lang)}</span>
+                    <span dir={textDir}>{t('މި ބަސް އެނގޭ', 'Already Known', lang)}</span>
                   </button>
                 </div>
               ) : (
-                <div className="space-y-5 border-t border-[#E4DCCE]/70 pt-5 dark:border-[#213840]">
+                <div className="space-y-4 sm:space-y-5 border-t border-[#E4DCCE]/70 pt-4 sm:pt-5 dark:border-[#213840]">
                   <EnglishSummary
                     entry={currentEntry}
                     showEnglish={settings.showEnglish}
                     compact
                   />
-                  <ol dir="rtl" className="space-y-2.5">
+                  <ol dir="rtl" className="space-y-2">
                     {currentEntry.senses.map((sense, idx) => (
                       <li
                         key={idx}
-                        className="flex gap-2.5 text-base text-[#142126] dark:text-[#F1F5F9]"
+                        className="flex gap-2.5 text-sm sm:text-base text-[#142126] dark:text-[#F1F5F9]"
                       >
                         <span className="mt-1.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#F2ECE1] text-[11px] font-bold text-[#0D6E6E] dark:bg-[#182C33] dark:text-[#2DD4BF]">
                           {idx + 1}
@@ -267,11 +350,14 @@ export function ReviewView({
                   </ol>
 
                   <div>
-                    <p className="mb-2 text-center text-xs font-medium text-[#52636A] dark:text-[#9BB0B8]">
+                    <p
+                      dir={textDir}
+                      className="mb-2 text-center text-xs font-medium text-[#52636A] dark:text-[#9BB0B8]"
+                    >
                       {t('ހަނދާން ހުރި މިންވަރު އިޚްތިޔާރުކުރޭ:', 'Rate your recall:', lang)}
                     </p>
                     <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                      {previews.map((opt) => (
+                      {previews.map((opt, idx) => (
                         <button
                           key={opt.grade}
                           type="button"
@@ -279,15 +365,21 @@ export function ReviewView({
                             void triggerHaptic('medium');
                             void onRateCard(currentEntry.id, opt.grade);
                           }}
-                          className={`cursor-pointer rounded-2xl border p-3 text-center transition active:scale-95 ${
+                          className={`relative min-h-[56px] cursor-pointer rounded-2xl border p-2.5 sm:p-3 text-center transition active:scale-95 ${
                             GRADE_STYLES[opt.grade] ?? ''
                           }`}
                         >
-                          <div className="text-sm font-bold">
+                          <kbd
+                            dir="ltr"
+                            className="hidden sm:inline-flex absolute top-1.5 right-1.5 h-4 w-4 items-center justify-center rounded border border-current/25 font-mono text-[10px] opacity-65"
+                          >
+                            {idx + 1}
+                          </kbd>
+                          <div dir={textDir} className="text-sm font-bold">
                             {lang === 'en' ? opt.labelEn : opt.labelDv}
                           </div>
                           <div className="mt-0.5 text-[11px] opacity-85">
-                            {formatInterval(new Date(), opt.nextDue, lang)}
+                            {formatInterval(now, opt.nextDue, lang)}
                           </div>
                         </button>
                       ))}
@@ -302,7 +394,7 @@ export function ReviewView({
 
       {/* All Scheduled Cards */}
       {activeTab === 'deck' && (
-        <section className="space-y-2">
+        <section dir={textDir} className="space-y-2">
           {srsCards.length === 0 ? (
             <p className="rounded-2xl border border-[#E4DCCE] bg-white p-6 text-center text-sm text-[#52636A] dark:border-[#213840] dark:bg-[#132329] dark:text-[#9BB0B8]">
               {t('އަދި އެއްވެސް ކާޑެއް ތާވަލަކަށް ލެވިފައެއް ނުވެއެވެ.', 'No SRS cards scheduled yet.', lang)}
@@ -354,40 +446,65 @@ export function ReviewView({
 
       {/* Known Words List */}
       {activeTab === 'known' && (
-        <section className="space-y-2">
+        <section dir={textDir} className="space-y-3">
           {knownIds.length === 0 ? (
             <p className="rounded-2xl border border-[#E4DCCE] bg-white p-6 text-center text-sm text-[#52636A] dark:border-[#213840] dark:bg-[#132329] dark:text-[#9BB0B8]">
               {t('އަދި އެނގޭ ބަހެއްގެ ގޮތުގައި ފާހަގަކުރެވިފައެއް ނުވެއެވެ.', 'No words marked as already known yet.', lang)}
             </p>
           ) : (
-            <div className="grid gap-2 sm:grid-cols-2">
-              {knownIds.map((id) => {
-                const entry = entriesById[id];
-                return (
-                  <div
-                    key={id}
-                    className="flex items-center justify-between rounded-2xl border border-[#E4DCCE] bg-white p-3.5 dark:border-[#213840] dark:bg-[#132329]"
+            <>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {visibleKnownIds.map((id) => {
+                  const entry = entriesById[id];
+                  return (
+                    <div
+                      key={id}
+                      className="flex items-center justify-between gap-2 rounded-2xl border border-[#E4DCCE] bg-white p-3.5 dark:border-[#213840] dark:bg-[#132329]"
+                    >
+                      <button
+                        type="button"
+                        dir="rtl"
+                        onClick={() => onInspectId(id)}
+                        className="cursor-pointer text-start font-bold text-[#142126] hover:text-[#0D6E6E] dark:text-[#F1F5F9] dark:hover:text-[#2DD4BF]"
+                      >
+                        {entry ? (
+                          entry.headword
+                        ) : (
+                          <span
+                            aria-label="Loading word"
+                            className="inline-block h-4 w-20 animate-pulse rounded bg-[#E4DCCE]/70 align-middle dark:bg-[#213840]"
+                          />
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onUnmarkKnown(id)}
+                        className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-xl border border-[#E4DCCE] px-2.5 py-1 text-xs text-[#52636A] hover:border-[#0D6E6E] hover:text-[#0D6E6E] dark:border-[#213840] dark:text-[#9BB0B8]"
+                      >
+                        <RotateCcw className="h-3 w-3" />
+                        <span>{t('އަނބުރާ ލާ', 'Restore', lang)}</span>
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {knownLimit < knownIds.length && (
+                <div className="flex justify-center pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setKnownLimit((prev) => prev + KNOWN_PAGE_SIZE)}
+                    className="cursor-pointer rounded-2xl border border-[#E4DCCE] bg-white px-5 py-2 text-xs font-semibold text-[#142126] transition hover:border-[#0D6E6E] hover:text-[#0D6E6E] dark:border-[#213840] dark:bg-[#132329] dark:text-[#F1F5F9]"
                   >
-                    <button
-                      type="button"
-                      dir="rtl"
-                      onClick={() => onInspectId(id)}
-                      className="cursor-pointer text-start font-bold text-[#142126] hover:text-[#0D6E6E] dark:text-[#F1F5F9] dark:hover:text-[#2DD4BF]"
-                    >
-                      {entry?.headword ?? `#${id}`}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onUnmarkKnown(id)}
-                      className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-[#E4DCCE] px-2.5 py-1 text-xs text-[#52636A] hover:border-[#0D6E6E] hover:text-[#0D6E6E] dark:border-[#213840] dark:text-[#9BB0B8]"
-                    >
-                      <RotateCcw className="h-3 w-3" />
-                      <span>{t('އަނބުރާ ލާ', 'Restore', lang)}</span>
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
+                    {t(
+                      `އިތުރު ބަސްތައް (${(knownIds.length - knownLimit).toLocaleString()} ބާކީ)`,
+                      `Load More (${(knownIds.length - knownLimit).toLocaleString()} left)`,
+                      lang
+                    )}
+                  </button>
+                </div>
+              )}
+            </>
           )}
         </section>
       )}

@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
@@ -603,11 +604,10 @@ function main() {
     ((stats.categorizedEntryCount / entries.length) * 100).toFixed(2)
   );
 
-  // Write compact JSON artifacts (omitting empty/default fields to keep PWA bundle lean)
+  // Write compact JSON artifacts (omitting empty/default & unused fields to keep bundle lean)
   const compactEntries = entries.map((e) => {
     const c = {
       i: e.id,
-      si: e.sourceIds,
       h: e.headword,
       r: e.romanized,
       g: e.graphemeCount,
@@ -631,20 +631,32 @@ function main() {
     return c;
   });
 
+  const coreJson = JSON.stringify(compactEntries);
+  const linksJson = JSON.stringify(referencedIn);
+  const poolsJson = JSON.stringify({
+    dailyCuratedIds,
+    deckPools,
+    categoryPools,
+    wordle4AnswerIds,
+    wordle4ValidIds,
+    clueChallengeIds,
+  });
+
+  // Deterministic content hash over all corpus data files for OTA code-only vs full bundle decisions
+  stats.corpusHash = crypto
+    .createHash('sha256')
+    .update(coreJson)
+    .update('\n')
+    .update(linksJson)
+    .update('\n')
+    .update(poolsJson)
+    .digest('hex')
+    .slice(0, 16);
+
   fs.mkdirSync(OUT_DIR, { recursive: true });
-  fs.writeFileSync(path.join(OUT_DIR, 'dictionary-core.json'), JSON.stringify(compactEntries));
-  fs.writeFileSync(path.join(OUT_DIR, 'dictionary-links.json'), JSON.stringify(referencedIn));
-  fs.writeFileSync(
-    path.join(OUT_DIR, 'game-pools.json'),
-    JSON.stringify({
-      dailyCuratedIds,
-      deckPools,
-      categoryPools,
-      wordle4AnswerIds,
-      wordle4ValidIds,
-      clueChallengeIds,
-    })
-  );
+  fs.writeFileSync(path.join(OUT_DIR, 'dictionary-core.json'), coreJson);
+  fs.writeFileSync(path.join(OUT_DIR, 'dictionary-links.json'), linksJson);
+  fs.writeFileSync(path.join(OUT_DIR, 'game-pools.json'), poolsJson);
   fs.writeFileSync(
     path.join(OUT_DIR, 'pipeline-report.json'),
     JSON.stringify(stats, null, 2)

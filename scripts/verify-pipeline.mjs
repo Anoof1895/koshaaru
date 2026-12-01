@@ -47,8 +47,13 @@ for (let i = 0; i < core.length; i++) {
 // 3. Specific edge cases verified from radheef.json
 const addiha = byHw.get('އައްޑިހަ');
 assert.ok(addiha, 'އައްޑިހަ must exist');
-assert.equal(addiha.si.length, 2, 'އައްޑިހަ duplicate must be merged');
+assert.equal(addiha.si, undefined, 'Unused si (sourceIds) field must be omitted from dictionary-core.json');
+assert.ok(addiha.s.length >= 2, 'އައްޑިހަ duplicate senses must be merged');
 assert.ok(!addiha.s.some((s) => s.trim() === ''), 'އައްޑިހަ empty sense must be removed');
+assert.ok(
+  typeof report.corpusHash === 'string' && /^[a-f0-9]{16}$/.test(report.corpusHash),
+  'pipeline-report.json must include a 16-char hex corpusHash'
+);
 
 const naadabarovala = byHw.get('ނާޑަބަރޮވަލަ');
 assert.ok(naadabarovala, 'ނާޑަބަރޮވަލަ must exist');

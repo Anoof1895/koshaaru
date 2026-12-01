@@ -80,7 +80,13 @@ export function DailyWordsView({
   const textDir = getUiDirection(lang);
   const [expandedFamilies, setExpandedFamilies] = useState<Record<number, boolean>>({});
   const hasActiveTopicDecks = settings.activeDecks.some((d) => isTopicDeckKey(d));
-  const [showTopicDecks, setShowTopicDecks] = useState(true);
+  const [showTopicDecks, setShowTopicDecks] = useState<boolean>(() =>
+    hasActiveTopicDecks
+      ? true
+      : typeof window !== 'undefined'
+      ? window.innerWidth >= 768
+      : true
+  );
 
   const completedSet = new Set(progress?.completedIds ?? []);
   const completedCount = dailyEntries.filter((e) => completedSet.has(e.id)).length;
@@ -97,25 +103,22 @@ export function DailyWordsView({
   return (
     <div className="space-y-6">
       {/* Daily Hero Banner */}
-      <section className="rounded-3xl border border-[#E4DCCE] bg-white p-5 sm:p-6 shadow-xs dark:border-[#213840] dark:bg-[#132329]">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <div className="inline-flex items-center gap-1.5 rounded-full bg-[#0D6E6E]/10 px-3 py-1 text-xs font-semibold text-[#0D6E6E] dark:bg-[#2DD4BF]/15 dark:text-[#2DD4BF]">
-              <Sparkles className="h-3.5 w-3.5" />
-              <span dir={textDir}>
+      <section className="rounded-3xl border border-[#E4DCCE] bg-white p-4 sm:p-6 shadow-xs dark:border-[#213840] dark:bg-[#132329]">
+        <div
+          dir={textDir}
+          className="flex flex-wrap items-start justify-between gap-4"
+        >
+          <div className="min-w-0 flex-1">
+            <div className="thaana-pill inline-flex items-center gap-1.5 rounded-full bg-[#0D6E6E]/10 px-3 text-xs font-semibold text-[#0D6E6E] dark:bg-[#2DD4BF]/15 dark:text-[#2DD4BF]">
+              <Sparkles className="h-3.5 w-3.5 shrink-0" />
+              <span>
                 {t('މިއަދުގެ ބަސްތައް', "Today's Learning Set", lang)}
               </span>
             </div>
-            <h1
-              dir={textDir}
-              className="font-display-thaana mt-2 text-2xl sm:text-3xl font-bold text-[#142126] dark:text-[#F1F5F9]"
-            >
+            <h1 className="font-display-thaana mt-2 text-2xl sm:text-3xl font-bold text-[#142126] dark:text-[#F1F5F9]">
               {t('ދުވަހުގެ ބަސް ދަސްކުރުން', 'Daily Dhivehi Words', lang)}
             </h1>
-            <p
-              dir={textDir}
-              className="mt-1 text-sm text-[#52636A] dark:text-[#9BB0B8]"
-            >
+            <p className="mt-1 text-sm text-[#52636A] dark:text-[#9BB0B8]">
               {t(
                 'މޫދު އާއިލާތަކާއެކު ދުވާލަކު 1، 3 ނުވަތަ 5 ބަސް ދަސްކުރައްވާ — އެނގޭ ބަހެއް ނަމަ ވަގުތުން ބަދަލުކޮށްލެވޭނެ.',
                 'Learn 1, 3, or 5 words daily with root-word bundles. Swap any word you already know.',
@@ -125,7 +128,7 @@ export function DailyWordsView({
           </div>
 
           {/* Streak & Quota */}
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3" dir="ltr">
             <div className="flex items-center gap-2 rounded-2xl border border-[#E4DCCE] bg-[#FAF7F2] px-3.5 py-2 dark:border-[#213840] dark:bg-[#182C33]">
               <Flame className="h-5 w-5 text-[#D95D39] dark:text-[#FB923C]" />
               <div>
@@ -390,9 +393,9 @@ export function DailyWordsView({
                       type="button"
                       onClick={() => onShareEntry(entry)}
                       title={t('ބަސް ކާޑު ޙިއްޞާކުރޭ', 'Share Word Card (PNG)', lang)}
-                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#E4DCCE] bg-[#FAF7F2] px-3 py-1.5 text-xs font-semibold text-[#52636A] transition hover:border-[#0D6E6E] hover:text-[#0D6E6E] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#9BB0B8] dark:hover:border-[#2DD4BF] dark:hover:text-[#2DD4BF]"
+                      className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-xl border border-[#E4DCCE] bg-[#FAF7F2] px-3 py-2 text-xs font-semibold text-[#52636A] transition hover:border-[#0D6E6E] hover:text-[#0D6E6E] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#9BB0B8] dark:hover:border-[#2DD4BF] dark:hover:text-[#2DD4BF]"
                     >
-                      <Share2 className="h-3.5 w-3.5" />
+                      <Share2 className="h-3.5 w-3.5 shrink-0" />
                       <span dir={textDir}>{t('ކާޑު', 'Share Card', lang)}</span>
                     </button>
 
@@ -400,9 +403,9 @@ export function DailyWordsView({
                       <button
                         type="button"
                         onClick={() => onSwapKnown(entry.id)}
-                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#E4DCCE] bg-[#FAF7F2] px-3 py-1.5 text-xs font-semibold text-[#52636A] transition hover:border-[#D95D39] hover:text-[#B84524] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#9BB0B8] dark:hover:border-[#FB923C] dark:hover:text-[#FB923C]"
+                        className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-xl border border-[#E4DCCE] bg-[#FAF7F2] px-3 py-2 text-xs font-semibold text-[#52636A] transition hover:border-[#D95D39] hover:text-[#B84524] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#9BB0B8] dark:hover:border-[#FB923C] dark:hover:text-[#FB923C]"
                       >
-                        <RefreshCw className="h-3.5 w-3.5" />
+                        <RefreshCw className="h-3.5 w-3.5 shrink-0" />
                         <span dir={textDir}>
                           {t('މި ބަސް އެނގޭ (ބަދަލުކުރޭ)', 'Already know this', lang)}
                         </span>
@@ -413,7 +416,7 @@ export function DailyWordsView({
                       type="button"
                       disabled={isCompleted}
                       onClick={() => onCompleteDailyWord(entry.id)}
-                      className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-semibold transition ${
+                      className={`inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
                         isCompleted
                           ? 'bg-emerald-600/15 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300'
                           : 'bg-[#0D6E6E] text-white hover:bg-[#095555] dark:bg-[#2DD4BF] dark:text-[#0B161A]'
@@ -477,13 +480,14 @@ export function DailyWordsView({
                   <div className="mt-4 rounded-2xl border border-[#E4DCCE]/80 bg-[#FAF7F2]/80 p-3.5 dark:border-[#213840] dark:bg-[#0F1E24]">
                     <button
                       type="button"
+                      dir={textDir}
                       onClick={() =>
                         setExpandedFamilies((prev) => ({
                           ...prev,
                           [entry.id]: !prev[entry.id],
                         }))
                       }
-                      className="flex w-full cursor-pointer items-center justify-between text-xs font-semibold text-[#0D6E6E] dark:text-[#2DD4BF]"
+                      className="flex w-full cursor-pointer items-center justify-between gap-2 text-xs font-semibold text-[#0D6E6E] dark:text-[#2DD4BF]"
                     >
                       <span className="flex items-center gap-1.5">
                         <GitBranch className="h-4 w-4" />
@@ -517,7 +521,7 @@ export function DailyWordsView({
                             <div className="text-sm font-bold text-[#142126] dark:text-[#F1F5F9]">
                               {fam.headword}
                             </div>
-                            <div className="mt-0.5 line-clamp-1 text-xs text-[#52636A] dark:text-[#9BB0B8]">
+                            <div className="mt-0.5 line-clamp-1 text-xs leading-[2] text-[#52636A] dark:text-[#9BB0B8]">
                               {fam.senses[0]}
                             </div>
                             {settings.showEnglish && fam.enGloss && (
