@@ -213,4 +213,72 @@ describe('hydrateEntry, bilingual search, categories, rhyme filter & seeded rand
     });
     expect(excludedAllButOne).toBe(3); // މޭޒު
   });
+
+  it('sorts in authentic Thaana alphabetical order with sortBy="alpha" (browse and query)', () => {
+    const browseAlpha = executeSearch(index, makeFilters('', { sortBy: 'alpha' }));
+    expect(browseAlpha.entries.map((e) => e.headword)).toEqual([
+      'ހަހަރު',
+      'ބޮއްކުރާ',
+      'ކަރާ',
+      'މުލައްދަނޑި',
+      'މޭޒު',
+      'ލޯބި',
+    ]);
+
+    const queryAlpha = executeSearch(index, makeFilters('love', { sortBy: 'alpha' }));
+    expect(queryAlpha.entries.map((e) => e.headword)).toEqual([
+      'ހަހަރު',
+      'މުލައްދަނޑި',
+      'ލޯބި',
+    ]);
+
+    // sortBy="random" works and sortBy="popular" takes precedence over legacy randomOrder
+    const sortByRandom = executeSearch(
+      index,
+      makeFilters('', { sortBy: 'random', randomSeed: 777 })
+    );
+    const legacyRandom = executeSearch(
+      index,
+      makeFilters('', { randomOrder: true, randomSeed: 777 })
+    );
+    expect(sortByRandom.items.map((m) => m.id)).toEqual(
+      legacyRandom.items.map((m) => m.id)
+    );
+
+    const popularExplicit = executeSearch(
+      index,
+      makeFilters('', { sortBy: 'popular', randomOrder: true, randomSeed: 777 })
+    );
+    const popularDefault = executeSearch(index, makeFilters(''));
+    expect(popularExplicit.items.map((m) => m.id)).toEqual(
+      popularDefault.items.map((m) => m.id)
+    );
+  });
+
+  it('restricts matches using onlyIds (including empty array returning 0 results)', () => {
+    const emptyBookmarks = executeSearch(index, makeFilters('', { onlyIds: [] }));
+    expect(emptyBookmarks.total).toBe(0);
+    expect(emptyBookmarks.items).toEqual([]);
+    expect(emptyBookmarks.entries).toEqual([]);
+
+    const emptyBookmarksWithQuery = executeSearch(
+      index,
+      makeFilters('love', { onlyIds: [] })
+    );
+    expect(emptyBookmarksWithQuery.total).toBe(0);
+
+    const subsetBrowse = executeSearch(
+      index,
+      makeFilters('', { onlyIds: [5, 1], sortBy: 'alpha' })
+    );
+    expect(subsetBrowse.total).toBe(2);
+    expect(subsetBrowse.entries.map((e) => e.headword)).toEqual(['ހަހަރު', 'ކަރާ']);
+
+    const subsetQuery = executeSearch(
+      index,
+      makeFilters('love', { onlyIds: [1, 3] })
+    );
+    expect(subsetQuery.total).toBe(1);
+    expect(subsetQuery.entries.map((e) => e.headword)).toEqual(['ހަހަރު']);
+  });
 });

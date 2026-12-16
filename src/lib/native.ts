@@ -138,7 +138,7 @@ export async function shareWordCardFile(
   if (isNativePlatform()) {
     try {
       const base64Data = await blobToBase64(blob);
-      const safeName = filename.replace(/[^a-zA-Z0-9._-]/g, '_') || 'dhivehi-word-card.png';
+      const safeName = filename.replace(/[^a-zA-Z0-9._-]/g, '_') || 'koshaaru-word-card.png';
       const saved = await Filesystem.writeFile({
         path: safeName,
         data: base64Data,

@@ -12,3 +12,4 @@ export declare function romanizeThaana(text: string): string;
 export declare function normalizeLatinQuery(input: string): string;
 export declare function latinToThaanaPhonetic(input: string): string;
 export declare function stripThaanaPunctuation(token: string): string;
+export declare function compareThaanaHeadwords(a: string, b: string): number;

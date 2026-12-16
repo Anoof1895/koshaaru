@@ -377,10 +377,10 @@ export function WordleGame({
         );
 
   return (
-    <section className="rounded-3xl border border-[#E4DCCE] bg-white p-3 sm:p-4 shadow-xs dark:border-[#213840] dark:bg-[#132329]">
+    <section className="rounded-3xl border border-[#E4DCCE] bg-white p-2.5 sm:p-4 shadow-xs dark:border-[#213840] dark:bg-[#132329]">
       <div
         dir={textDir}
-        className="mb-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
+        className="mb-1.5 sm:mb-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
       >
         <div className="flex items-center gap-2 text-[#52636A] dark:text-[#9BB0B8]">
           <span className="inline-flex items-center gap-1 font-semibold text-[#142126] dark:text-[#F1F5F9]">
@@ -454,7 +454,7 @@ export function WordleGame({
       )}
 
       {/* 6x4 Grid (RTL: first syllable on the right!) */}
-      <div className="mx-auto mb-2.5 sm:mb-3 grid max-w-[272px] sm:max-w-[296px] gap-1.5" dir="rtl">
+      <div className="mx-auto mb-2 sm:mb-3 grid max-w-[244px] sm:max-w-[296px] gap-1 sm:gap-1.5" dir="rtl">
         {Array.from({ length: 6 }).map((_, rIdx) => {
           const isActiveRow =
             rIdx === wordleGuesses.length && wordleStatus === 'playing';
@@ -463,7 +463,7 @@ export function WordleGame({
           const evalRow = wordleEvals[rIdx];
 
           return (
-            <div key={rIdx} className="grid grid-cols-4 gap-1.5">
+            <div key={rIdx} className="grid grid-cols-4 gap-1 sm:gap-1.5">
               {Array.from({ length: 4 }).map((__, cIdx) => {
                 const tileText = rowGraphemes[cIdx] ?? '';
                 const status = evalRow ? evalRow[cIdx] : undefined;
@@ -471,7 +471,7 @@ export function WordleGame({
                 return (
                   <div
                     key={cIdx}
-                    className={`flex h-11 sm:h-12 items-center justify-center rounded-xl border-2 text-xl sm:text-2xl font-bold leading-normal transition ${tileClasses(
+                    className={`flex h-9.5 sm:h-12 items-center justify-center rounded-xl border-2 text-lg sm:text-2xl font-bold leading-normal transition ${tileClasses(
                       status,
                       Boolean(tileText)
                     )} ${isPending ? 'ring-2 ring-[#D95D39] dark:ring-[#FB923C]' : ''}`}

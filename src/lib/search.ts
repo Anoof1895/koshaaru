@@ -1,5 +1,6 @@
 import {
   THAANA_FILI,
+  compareThaanaHeadwords,
   hasThaana,
   latinToThaanaPhonetic,
   normalizeLatinQuery,
@@ -23,6 +24,7 @@ export interface SearchIndex {
   enGlossLower: string[];
   enGlossItems: string[][];
   enMeaningLower: string[];
+  alphaRank: Int32Array;
 }
 
 export function buildSearchIndex(entries: DictionaryEntry[]): SearchIndex {
@@ -52,6 +54,18 @@ export function buildSearchIndex(entries: DictionaryEntry[]): SearchIndex {
     enMeaningLower[i] = (e.enMeaning ?? '').trim().toLowerCase();
   }
 
+  const sortedIndices = new Array<number>(n);
+  for (let i = 0; i < n; i++) {
+    sortedIndices[i] = i;
+  }
+  sortedIndices.sort(
+    (a, b) => compareThaanaHeadwords(cleanHeadwords[a], cleanHeadwords[b]) || a - b
+  );
+  const alphaRank = new Int32Array(n);
+  for (let rank = 0; rank < n; rank++) {
+    alphaRank[sortedIndices[rank]] = rank;
+  }
+
   return {
     entries,
     cleanHeadwords,
@@ -61,6 +75,7 @@ export function buildSearchIndex(entries: DictionaryEntry[]): SearchIndex {
     enGlossLower,
     enGlossItems,
     enMeaningLower,
+    alphaRank,
   };
 }
 
@@ -134,25 +149,27 @@ export function executeSearch(
     enGlossLower,
     enGlossItems,
     enMeaningLower,
+    alphaRank,
   } = index;
 
+  const allowedIds = Array.isArray(filters.onlyIds) ? new Set(filters.onlyIds) : null;
+  if (allowedIds && allowedIds.size === 0) {
+    return { total: 0, items: [], entries: [] };
+  }
+
+  const sortMode = filters.sortBy ?? (filters.randomOrder ? 'random' : 'popular');
   const rawQuery = filters.query.trim();
   const matchMode = filters.matchMode ?? 'any';
   const matches: SearchResultItem[] = [];
 
-  if (!rawQuery) {
-    for (let i = 0; i < entries.length; i++) {
-      const e = entries[i];
-      if (!matchesFacets(e, filters)) continue;
-      const baseScore =
-        (e.isCuratedDaily ? 100 : 0) +
-        Math.min(e.referencedInCount, 50) +
-        e.senses.length * 4;
-      matches.push({ id: e.id, score: baseScore, matchType: 'exact' });
-    }
-    matches.sort((a, b) => b.score - a.score || a.id - b.id);
-    if (filters.randomOrder) {
+  const finalizeMatches = () => {
+    if (sortMode === 'alpha') {
+      matches.sort((a, b) => alphaRank[a.id] - alphaRank[b.id]);
+    } else if (sortMode === 'random') {
+      matches.sort((a, b) => b.score - a.score || a.id - b.id);
       applySeededShuffle(matches, filters.randomSeed ?? 1);
+    } else {
+      matches.sort((a, b) => b.score - a.score || a.id - b.id);
     }
     const slice = matches.slice(offset, offset + limit);
     return {
@@ -160,6 +177,20 @@ export function executeSearch(
       items: slice,
       entries: slice.map((m) => entries[m.id]),
     };
+  };
+
+  if (!rawQuery) {
+    for (let i = 0; i < entries.length; i++) {
+      const e = entries[i];
+      if (allowedIds && !allowedIds.has(e.id)) continue;
+      if (!matchesFacets(e, filters)) continue;
+      const baseScore =
+        (e.isCuratedDaily ? 100 : 0) +
+        Math.min(e.referencedInCount, 50) +
+        e.senses.length * 4;
+      matches.push({ id: e.id, score: baseScore, matchType: 'exact' });
+    }
+    return finalizeMatches();
   }
 
   const queryIsThaana = hasThaana(rawQuery);
@@ -181,6 +212,7 @@ export function executeSearch(
 
   for (let i = 0; i < entries.length; i++) {
     const e = entries[i];
+    if (allowedIds && !allowedIds.has(e.id)) continue;
     if (!matchesFacets(e, filters)) continue;
 
     let bestScore = 0;
@@ -367,16 +399,7 @@ export function executeSearch(
     }
   }
 
-  matches.sort((a, b) => b.score - a.score || a.id - b.id);
-  if (filters.randomOrder) {
-    applySeededShuffle(matches, filters.randomSeed ?? 1);
-  }
-  const slice = matches.slice(offset, offset + limit);
-  return {
-    total: matches.length,
-    items: slice,
-    entries: slice.map((m) => entries[m.id]),
-  };
+  return finalizeMatches();
 }
 
 export function isRichDiscoveryEntry(e: DictionaryEntry): boolean {
@@ -406,7 +429,7 @@ export function pickRandomEntryId(
   if (options.filters) {
     const res = executeSearch(
       index,
-      { ...options.filters, randomOrder: false },
+      { ...options.filters, randomOrder: false, sortBy: 'popular' },
       0,
       entries.length
     );

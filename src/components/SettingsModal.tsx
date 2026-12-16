@@ -144,7 +144,7 @@ export function SettingsModal({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `dhivehi-hub-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `koshaaru-backup-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
     setStatusMsg(t('ބެކަޕް ފައިލް ޑައުންލޯޑްވެއްޖެ', 'Backup downloaded!', lang));

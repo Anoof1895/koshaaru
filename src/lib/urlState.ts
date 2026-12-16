@@ -2,7 +2,8 @@ import type { CategoryTag } from '../types/dictionary.ts';
 import { CATEGORY_KEYS } from './labels.ts';
 
 export type NavTab = 'daily' | 'dictionary' | 'games' | 'review';
-export type GameTab = 'wordle' | 'clue';
+export type GameTab = 'wordle' | 'clue' | 'quiz' | 'pathfinder';
+export type DictMode = 'search' | 'reader';
 
 export interface AppUrlState {
   tab: NavTab;
@@ -10,10 +11,12 @@ export interface AppUrlState {
   q: string;
   cat: CategoryTag | '';
   game: GameTab;
+  mode: DictMode;
 }
 
 const VALID_TABS = new Set<NavTab>(['daily', 'dictionary', 'games', 'review']);
-const VALID_GAMES = new Set<GameTab>(['wordle', 'clue']);
+const VALID_GAMES = new Set<GameTab>(['wordle', 'clue', 'quiz', 'pathfinder']);
+const VALID_DICT_MODES = new Set<DictMode>(['search', 'reader']);
 const VALID_CATEGORIES = new Set<string>(CATEGORY_KEYS);
 
 export function parseUrlState(search: string): AppUrlState {
@@ -40,20 +43,28 @@ export function parseUrlState(search: string): AppUrlState {
       ? (rawGame as GameTab)
       : 'wordle';
 
+  const rawMode = params.get('mode');
+  const mode: DictMode =
+    rawMode && VALID_DICT_MODES.has(rawMode as DictMode)
+      ? (rawMode as DictMode)
+      : 'search';
+
   const rawTab = params.get('tab');
   let tab: NavTab = 'daily';
   if (rawTab && VALID_TABS.has(rawTab as NavTab)) {
     tab = rawTab as NavTab;
-  } else if (q.trim() || cat) {
+  } else if (q.trim() || cat || mode === 'reader') {
     tab = 'dictionary';
   } else if (rawGame && VALID_GAMES.has(rawGame as GameTab)) {
     tab = 'games';
   }
 
-  return { tab, word, q, cat, game };
+  return { tab, word, q, cat, game, mode };
 }
 
-export function buildUrlSearch(state: AppUrlState): string {
+export function buildUrlSearch(
+  state: Omit<AppUrlState, 'mode'> & { mode?: DictMode }
+): string {
   const params = new URLSearchParams();
 
   if (state.tab !== 'daily') {
@@ -66,6 +77,7 @@ export function buildUrlSearch(state: AppUrlState): string {
     const trimmedQ = state.q.trim();
     if (trimmedQ) params.set('q', state.q);
     if (state.cat) params.set('cat', state.cat);
+    if (state.mode === 'reader') params.set('mode', 'reader');
   }
   if (state.tab === 'games' && state.game !== 'wordle') {
     params.set('game', state.game);
@@ -76,7 +88,7 @@ export function buildUrlSearch(state: AppUrlState): string {
 }
 
 export function syncBrowserUrl(
-  state: AppUrlState,
+  state: Omit<AppUrlState, 'mode'> & { mode?: DictMode },
   mode: 'push' | 'replace'
 ): void {
   if (typeof window === 'undefined' || !window.history) return;

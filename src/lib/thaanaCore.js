@@ -16,6 +16,41 @@ export const THAANA_FILI = [
 const FILI_SET = new Set(THAANA_FILI);
 const CONSONANT_SET = new Set(THAANA_BASE_CONSONANTS);
 
+// Authentic Maldivian Thaana collation weights:
+// Base consonants (ހ → ޱ, placing ޱ U+07B1 before fili) followed by fili (ަ → ް).
+const THAANA_CODE_WEIGHT = new Map();
+for (let i = 0; i < THAANA_BASE_CONSONANTS.length; i++) {
+  THAANA_CODE_WEIGHT.set(THAANA_BASE_CONSONANTS[i].codePointAt(0), 0x0780 + i);
+}
+for (let i = 0; i < THAANA_FILI.length; i++) {
+  THAANA_CODE_WEIGHT.set(
+    THAANA_FILI[i].codePointAt(0),
+    0x0780 + THAANA_BASE_CONSONANTS.length + i
+  );
+}
+
+export function compareThaanaHeadwords(a, b) {
+  const strA = a ?? '';
+  const strB = b ?? '';
+  if (strA === strB) return 0;
+
+  let i = 0;
+  let j = 0;
+  while (i < strA.length && j < strB.length) {
+    const cpA = strA.codePointAt(i);
+    const cpB = strB.codePointAt(j);
+    if (cpA !== cpB) {
+      const wA = THAANA_CODE_WEIGHT.get(cpA) ?? cpA;
+      const wB = THAANA_CODE_WEIGHT.get(cpB) ?? cpB;
+      return wA - wB;
+    }
+    i += cpA > 0xffff ? 2 : 1;
+    j += cpB > 0xffff ? 2 : 1;
+  }
+
+  return strA.length - strB.length;
+}
+
 const graphemeSegmenter = new Intl.Segmenter('dv', { granularity: 'grapheme' });
 
 export function isThaanaChar(ch) {

@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
+import type { PassageAnalysisResult } from '../lib/dhivehiMorph.ts';
+import type { PathfinderPuzzle, PathfinderStepInfo } from '../lib/pathfinder.ts';
 import type {
   DictionaryEntry,
   GamePools,
@@ -171,6 +173,31 @@ export function useDictionary() {
     []
   );
 
+  const analyzePassage = useCallback(
+    (text: string) =>
+      callWorker<PassageAnalysisResult>('analyzePassage', { text }),
+    []
+  );
+
+  const getPathfinderPuzzle = useCallback(
+    (options: { dateKey: string; practice: boolean; seed?: number }) =>
+      callWorker<PathfinderPuzzle | null>('getPathfinderPuzzle', {
+        dateKey: options.dateKey,
+        practice: options.practice,
+        seed: options.seed,
+      }),
+    []
+  );
+
+  const getPathfinderStep = useCallback(
+    (currentId: number, targetId: number) =>
+      callWorker<PathfinderStepInfo | null>('getPathfinderStep', {
+        currentId,
+        targetId,
+      }),
+    []
+  );
+
   return {
     ready,
     error,
@@ -184,5 +211,8 @@ export function useDictionary() {
     getByHeadword,
     checkWordleGuess,
     autocomplete,
+    analyzePassage,
+    getPathfinderPuzzle,
+    getPathfinderStep,
   };
 }

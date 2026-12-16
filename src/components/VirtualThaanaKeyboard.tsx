@@ -111,15 +111,16 @@ export const VirtualThaanaKeyboard = memo(function VirtualThaanaKeyboard({
   };
 
   const isCompact = mode === 'wordle';
-  const keyHeightClass = isCompact ? 'h-9.5 sm:h-10' : 'h-10 sm:h-11';
+  const keyHeightClass = isCompact ? 'h-8.5 sm:h-10' : 'h-10 sm:h-11';
   const filiHeightClass = isCompact
-    ? 'h-9.5 sm:h-10 min-w-[2.45rem] sm:min-w-[2.7rem]'
+    ? 'h-8.5 sm:h-10 min-w-[2.15rem] sm:min-w-[2.7rem]'
     : 'h-10 sm:h-11 min-w-[2.6rem] sm:min-w-[2.85rem]';
+  const controlBtnHeightClass = isCompact ? 'h-8.5 sm:h-9' : 'h-9';
 
   return (
     <div
       className={`mx-auto w-full rounded-2xl border border-[#E4DCCE] bg-[#F2ECE1]/75 dark:border-[#213840] dark:bg-[#0F1E24] ${
-        isCompact ? 'max-w-xl p-2 sm:p-2.5' : 'max-w-2xl p-2.5 sm:p-3'
+        isCompact ? 'max-w-xl p-1.5 sm:p-2.5' : 'max-w-2xl p-2.5 sm:p-3'
       }`}
       dir="rtl"
     >
@@ -217,7 +218,7 @@ export const VirtualThaanaKeyboard = memo(function VirtualThaanaKeyboard({
             type="button"
             onMouseDown={preventMouseFocus}
             onClick={() => setShowExtended((v) => !v)}
-            className={`inline-flex h-9 cursor-pointer items-center gap-1 rounded-xl border bg-white px-2.5 text-xs font-medium text-[#52636A] transition hover:bg-[#F2ECE1] dark:bg-[#182C33] dark:text-[#9BB0B8] ${
+            className={`inline-flex ${controlBtnHeightClass} cursor-pointer items-center gap-1 rounded-xl border bg-white px-2.5 text-xs font-medium text-[#52636A] transition hover:bg-[#F2ECE1] dark:bg-[#182C33] dark:text-[#9BB0B8] ${
               extendedPressedWhileCollapsed
                 ? 'scale-95 border-[#0D6E6E] ring-2 ring-[#0D6E6E]/60 dark:border-[#2DD4BF] dark:ring-[#2DD4BF]/60'
                 : 'border-[#E4DCCE] dark:border-[#213840]'
@@ -232,7 +233,7 @@ export const VirtualThaanaKeyboard = memo(function VirtualThaanaKeyboard({
               role="group"
               aria-label={t('ކީބޯޑު މޯޑު', 'Keyboard typing mode', lang)}
               dir="ltr"
-              className="inline-flex h-9 items-center rounded-xl border border-[#E4DCCE] bg-white p-0.5 dark:border-[#213840] dark:bg-[#182C33]"
+              className="hidden sm:inline-flex h-9 items-center rounded-xl border border-[#E4DCCE] bg-white p-0.5 dark:border-[#213840] dark:bg-[#182C33]"
             >
               <button
                 type="button"
@@ -283,7 +284,7 @@ export const VirtualThaanaKeyboard = memo(function VirtualThaanaKeyboard({
             onMouseDown={preventMouseFocus}
             onClick={onBackspace}
             aria-label="Backspace"
-            className={`inline-flex h-9 cursor-pointer items-center gap-1 rounded-xl border border-[#E4DCCE] bg-white px-3 text-sm font-medium text-[#142126] transition active:scale-95 hover:bg-[#F2ECE1] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#F1F5F9] ${
+            className={`inline-flex ${controlBtnHeightClass} cursor-pointer items-center gap-1 rounded-xl border border-[#E4DCCE] bg-white px-3 text-sm font-medium text-[#142126] transition active:scale-95 hover:bg-[#F2ECE1] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#F1F5F9] ${
               effectiveActiveKey === 'Backspace'
                 ? 'scale-95 ring-2 ring-[#0D6E6E] bg-[#0D6E6E]/10 dark:ring-[#2DD4BF] dark:bg-[#2DD4BF]/20'
                 : ''
@@ -299,7 +300,7 @@ export const VirtualThaanaKeyboard = memo(function VirtualThaanaKeyboard({
               data-vk-key="Enter"
               onMouseDown={preventMouseFocus}
               onClick={onSubmit}
-              className={`inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl bg-[#0D6E6E] px-4 text-sm font-semibold text-white transition active:scale-95 hover:bg-[#095555] dark:bg-[#2DD4BF] dark:text-[#0B161A] dark:hover:bg-[#14B8A6] ${
+              className={`inline-flex ${controlBtnHeightClass} cursor-pointer items-center gap-1.5 rounded-xl bg-[#0D6E6E] px-4 text-sm font-semibold text-white transition active:scale-95 hover:bg-[#095555] dark:bg-[#2DD4BF] dark:text-[#0B161A] dark:hover:bg-[#14B8A6] ${
                 effectiveActiveKey === 'Enter'
                   ? 'scale-95 ring-2 ring-[#D95D39] dark:ring-[#FB923C]'
                   : ''
@@ -315,7 +316,7 @@ export const VirtualThaanaKeyboard = memo(function VirtualThaanaKeyboard({
       {keyboardHint && (
         <p
           dir={getUiDirection(lang)}
-          className="mt-1.5 text-center text-[11px] font-medium text-[#52636A] dark:text-[#9BB0B8]"
+          className="hidden sm:block mt-1.5 text-center text-[11px] font-medium text-[#52636A] dark:text-[#9BB0B8]"
         >
           {keyboardHint}
         </p>

@@ -1,5 +1,5 @@
 import { memo } from 'react';
-import { GitBranch, Link2, Share2 } from 'lucide-react';
+import { GitBranch, Link2, Share2, Star } from 'lucide-react';
 import type {
   CategoryTag,
   DictionaryEntry,
@@ -22,6 +22,8 @@ interface Props {
   onInspectHeadword: (hw: string) => void;
   onShareEntry: (entry: DictionaryEntry) => void;
   onToggleCategory: (cat: CategoryTag) => void;
+  isBookmarked?: boolean;
+  onToggleBookmark?: (id: number) => void;
 }
 
 export const DictionaryResultCard = memo(function DictionaryResultCard({
@@ -35,6 +37,8 @@ export const DictionaryResultCard = memo(function DictionaryResultCard({
   onInspectHeadword,
   onShareEntry,
   onToggleCategory,
+  isBookmarked = false,
+  onToggleBookmark,
 }: Props) {
   const textDir = getUiDirection(lang);
 
@@ -82,6 +86,36 @@ export const DictionaryResultCard = memo(function DictionaryResultCard({
             >
               <Link2 className="h-3 w-3" />
               <span>{entry.referencedInCount}</span>
+            </button>
+          )}
+          {onToggleBookmark && (
+            <button
+              type="button"
+              aria-pressed={isBookmarked}
+              aria-label={
+                isBookmarked
+                  ? t('ބުކްމާކުން ނަގާ', 'Remove bookmark', lang)
+                  : t('ބުކްމާކް ކުރޭ', 'Bookmark word', lang)
+              }
+              title={
+                isBookmarked
+                  ? t('ބުކްމާކުން ނަގާ', 'Remove bookmark', lang)
+                  : t('ބުކްމާކް ކުރޭ', 'Bookmark word', lang)
+              }
+              onClick={() => onToggleBookmark(entry.id)}
+              className={`inline-flex cursor-pointer items-center justify-center rounded-lg border px-2 py-1 text-[11px] font-semibold transition ${
+                isBookmarked
+                  ? 'border-amber-400/70 bg-amber-500/12 text-amber-700 hover:bg-amber-500/20 dark:border-amber-400/50 dark:bg-amber-400/15 dark:text-amber-300'
+                  : 'border-[#E4DCCE] bg-[#FAF7F2] text-[#52636A] hover:border-amber-400 hover:text-amber-700 dark:border-[#213840] dark:bg-[#182C33] dark:text-[#9BB0B8] dark:hover:border-amber-400 dark:hover:text-amber-300'
+              }`}
+            >
+              <Star
+                className={`h-3.5 w-3.5 ${
+                  isBookmarked
+                    ? 'fill-amber-500 text-amber-500 dark:fill-amber-400 dark:text-amber-400'
+                    : ''
+                }`}
+              />
             </button>
           )}
           <button

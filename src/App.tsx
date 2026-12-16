@@ -47,15 +47,21 @@ import {
 import {
   DEFAULT_SETTINGS,
   deleteSrsCard,
+  getAllBookmarks,
   getAllKnownWords,
   getAllSrsCards,
   getDailyProgress,
+  getRecentSearches,
   getSettings,
   markWordKnown,
   putSrsCard,
+  recordRecentSearch,
   saveDailyProgress,
+  saveRecentSearches,
   saveSettings,
+  toggleBookmark,
   unmarkWordKnown,
+  type BookmarkRecord,
 } from './storage/db.ts';
 import {
   applySrsRating,
@@ -80,6 +86,7 @@ import {
 import {
   parseUrlState,
   syncBrowserUrl,
+  type DictMode,
   type GameTab,
   type NavTab,
 } from './lib/urlState.ts';
@@ -123,6 +130,7 @@ const INITIAL_DICT_FILTERS: DictionaryFilterState = {
   hasFamily: false,
   hasSynonyms: false,
   searchInDefinitions: true,
+  sortBy: 'popular',
   randomOrder: false,
   randomSeed: 1,
 };
@@ -150,18 +158,30 @@ export function App() {
     getByHeadword,
     checkWordleGuess,
     autocomplete,
+    analyzePassage,
+    getPathfinderPuzzle,
+    getPathfinderStep,
   } = useDictionary();
 
   const initialUrl = useMemo(
     () =>
       typeof window !== 'undefined'
         ? parseUrlState(window.location.search)
-        : { tab: 'daily' as NavTab, word: null, q: '', cat: '' as CategoryTag | '', game: 'wordle' as GameTab },
+        : {
+            tab: 'daily' as NavTab,
+            word: null,
+            q: '',
+            cat: '' as CategoryTag | '',
+            game: 'wordle' as GameTab,
+            mode: 'search' as DictMode,
+          },
     []
   );
 
   const [tab, setTab] = useState<NavTab>(initialUrl.tab);
   const [gameTab, setGameTab] = useState<GameTab>(initialUrl.game);
+  const [dictMode, setDictMode] = useState<DictMode>(initialUrl.mode);
+  const [focusSearchTrigger, setFocusSearchTrigger] = useState(0);
   const [dictQuery, setDictQuery] = useState<string>(initialUrl.q);
   const [dictFilters, setDictFilters] = useState<DictionaryFilterState>(() => ({
     ...INITIAL_DICT_FILTERS,
@@ -171,6 +191,8 @@ export function App() {
   const [settings, setSettings] = useState<UserSettings>(DEFAULT_SETTINGS);
   const [srsCards, setSrsCards] = useState<StoredSrsCard[]>([]);
   const [knownIds, setKnownIds] = useState<number[]>([]);
+  const [bookmarks, setBookmarks] = useState<BookmarkRecord[]>([]);
+  const [recentSearches, setRecentSearches] = useState<string[]>([]);
   const [dailyProgress, setDailyProgress] = useState<DailyProgressState | null>(null);
   const [dailyEntries, setDailyEntries] = useState<DictionaryEntry[]>([]);
   const [dailyEntriesReady, setDailyEntriesReady] = useState(false);
@@ -206,16 +228,27 @@ export function App() {
   const activeWordIdRef = useRef<number | null>(initialUrl.word);
   const tabRef = useRef<NavTab>(tab);
   const gameTabRef = useRef<GameTab>(gameTab);
+  const dictModeRef = useRef<DictMode>(dictMode);
   const dictQueryRef = useRef<string>(dictQuery);
   const dictCatRef = useRef<CategoryTag | ''>(dictFilters.category ?? '');
   tabRef.current = tab;
   gameTabRef.current = gameTab;
+  dictModeRef.current = dictMode;
   dictQueryRef.current = dictQuery;
   dictCatRef.current = dictFilters.category ?? '';
   entriesByIdRef.current = entriesById;
 
   const pushUrl = useCallback(
-    (overrides: Partial<{ tab: NavTab; word: number | null; q: string; cat: CategoryTag | ''; game: GameTab }> = {}) => {
+    (
+      overrides: Partial<{
+        tab: NavTab;
+        word: number | null;
+        q: string;
+        cat: CategoryTag | '';
+        game: GameTab;
+        mode: DictMode;
+      }> = {}
+    ) => {
       syncBrowserUrl(
         {
           tab: overrides.tab ?? tabRef.current,
@@ -223,6 +256,7 @@ export function App() {
           q: overrides.q ?? dictQueryRef.current,
           cat: overrides.cat !== undefined ? overrides.cat : dictCatRef.current,
           game: overrides.game ?? gameTabRef.current,
+          mode: overrides.mode ?? dictModeRef.current,
         },
         'push'
       );
@@ -231,7 +265,16 @@ export function App() {
   );
 
   const replaceUrl = useCallback(
-    (overrides: Partial<{ tab: NavTab; word: number | null; q: string; cat: CategoryTag | ''; game: GameTab }> = {}) => {
+    (
+      overrides: Partial<{
+        tab: NavTab;
+        word: number | null;
+        q: string;
+        cat: CategoryTag | '';
+        game: GameTab;
+        mode: DictMode;
+      }> = {}
+    ) => {
       syncBrowserUrl(
         {
           tab: overrides.tab ?? tabRef.current,
@@ -239,6 +282,7 @@ export function App() {
           q: overrides.q ?? dictQueryRef.current,
           cat: overrides.cat !== undefined ? overrides.cat : dictCatRef.current,
           game: overrides.game ?? gameTabRef.current,
+          mode: overrides.mode ?? dictModeRef.current,
         },
         'replace'
       );
@@ -269,6 +313,14 @@ export function App() {
     (nextGame: GameTab) => {
       setGameTab(nextGame);
       pushUrl({ tab: 'games', game: nextGame });
+    },
+    [pushUrl]
+  );
+
+  const handleDictModeChange = useCallback(
+    (nextMode: DictMode) => {
+      setDictMode(nextMode);
+      pushUrl({ tab: 'dictionary', mode: nextMode });
     },
     [pushUrl]
   );
@@ -318,16 +370,27 @@ export function App() {
   const dateKey = getMaleDateKey();
 
   const loadUserPersistence = useCallback(async () => {
-    const [loadedSettings, loadedCards, loadedKnown, loadedDaily] = await Promise.all([
+    const [
+      loadedSettings,
+      loadedCards,
+      loadedKnown,
+      loadedDaily,
+      loadedBookmarks,
+      loadedRecent,
+    ] = await Promise.all([
       getSettings(),
       getAllSrsCards(),
       getAllKnownWords(),
       getDailyProgress(),
+      getAllBookmarks(),
+      getRecentSearches(),
     ]);
     setSettings(loadedSettings);
     setSrsCards(loadedCards);
     setKnownIds(loadedKnown.map((k) => k.entryId));
     setDailyProgress(loadedDaily);
+    setBookmarks(loadedBookmarks);
+    setRecentSearches(loadedRecent);
     setUserDataLoaded(true);
   }, []);
 
@@ -435,8 +498,63 @@ export function App() {
     document.title = lang === 'en' ? 'Koshaaru' : 'ކޮށާރު';
   }, [lang]);
 
+  // Global `/` shortcut: focus Dictionary search input unless in editable input, modal, or Games tab
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+      if (document.querySelector('[aria-modal="true"]')) return;
+      if (tabRef.current === 'games') return;
+
+      const isEditable = (el: EventTarget | Element | null): boolean => {
+        if (!(el instanceof Element)) return false;
+        if (el instanceof HTMLElement && el.isContentEditable) return true;
+        const tag = el.tagName;
+        return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+      };
+
+      if (isEditable(e.target) || isEditable(document.activeElement)) return;
+
+      e.preventDefault();
+      if (tabRef.current !== 'dictionary' || dictModeRef.current !== 'search') {
+        setTab('dictionary');
+        setDictMode('search');
+        pushUrl({ tab: 'dictionary', mode: 'search' });
+      }
+      setFocusSearchTrigger((n) => n + 1);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [pushUrl]);
+
   const knownSet = useMemo(() => new Set(knownIds), [knownIds]);
   const srsSet = useMemo(() => new Set(srsCards.map((c) => c.entryId)), [srsCards]);
+  const bookmarkIds = useMemo(() => bookmarks.map((b) => b.entryId), [bookmarks]);
+  const bookmarkSet = useMemo(() => new Set(bookmarkIds), [bookmarkIds]);
+
+  const handleToggleBookmark = useCallback(async (entryId: number) => {
+    void triggerHaptic('light');
+    const next = await toggleBookmark(entryId);
+    setBookmarks(next);
+  }, []);
+
+  const handleRecordRecentSearch = useCallback(async (query: string) => {
+    const next = await recordRecentSearch(query);
+    setRecentSearches(next);
+  }, []);
+
+  const handleRemoveRecentSearch = useCallback(async (query: string) => {
+    const lower = query.trim().toLowerCase();
+    setRecentSearches((prev) => {
+      const next = prev.filter((item) => item.trim().toLowerCase() !== lower);
+      void saveRecentSearches(next);
+      return next;
+    });
+  }, []);
+
+  const handleClearRecentSearches = useCallback(async () => {
+    setRecentSearches([]);
+    await saveRecentSearches([]);
+  }, []);
   const srsCardIdsKey = useMemo(
     () =>
       srsCards
@@ -603,6 +721,7 @@ export function App() {
       setGameTab(next.game);
       if (next.tab === 'dictionary') {
         setDictQuery(next.q);
+        setDictMode(next.mode);
         setDictFilters((prev) => ({ ...prev, category: next.cat }));
       }
       if (next.word !== null) {
@@ -697,8 +816,9 @@ export function App() {
       setDrawerOpen(false);
       setInspectorTrail([]);
       setDictFilters((prev) => ({ ...prev, category }));
+      setDictMode('search');
       setTab('dictionary');
-      pushUrl({ tab: 'dictionary', cat: category, word: null });
+      pushUrl({ tab: 'dictionary', cat: category, word: null, mode: 'search' });
     },
     [pushUrl]
   );
@@ -883,7 +1003,7 @@ export function App() {
             <div className="min-w-0 text-left">
               <div
                 dir={textDir}
-                className="font-display-thaana min-h-7 sm:min-h-8 whitespace-nowrap text-left text-base sm:text-lg font-bold leading-7 sm:leading-8 text-[#142126] dark:text-[#F1F5F9]"
+                className="font-display-thaana whitespace-nowrap py-0.5 text-left text-base sm:text-lg font-bold leading-[1.9] text-[#142126] dark:text-[#F1F5F9]"
               >
                 {t('ކޮށާރު', 'Koshaaru', lang)}
               </div>
@@ -1128,6 +1248,8 @@ export function App() {
                   onInspectHeadword={inspectHeadword}
                   onShareEntry={setShareEntry}
                   onSelectCategory={handleSelectCategoryJump}
+                  bookmarkSet={bookmarkSet}
+                  onToggleBookmark={handleToggleBookmark}
                 />
               )}
 
@@ -1137,11 +1259,24 @@ export function App() {
                     settings={settings}
                     headwordSet={headwordSet}
                     categoryCounts={report?.categoryCounts}
+                    dictMode={dictMode}
+                    onDictModeChange={handleDictModeChange}
+                    focusSearchTrigger={focusSearchTrigger}
                     query={dictQuery}
                     onQueryChange={handleDictQueryChange}
                     filters={dictFilters}
                     onFiltersChange={handleDictFiltersChange}
                     searchFn={search}
+                    analyzePassage={analyzePassage}
+                    bookmarkIds={bookmarkIds}
+                    bookmarkSet={bookmarkSet}
+                    srsSet={srsSet}
+                    onToggleBookmark={handleToggleBookmark}
+                    onAddToSrs={handleAddToSrs}
+                    recentSearches={recentSearches}
+                    onRecordRecentSearch={handleRecordRecentSearch}
+                    onRemoveRecentSearch={handleRemoveRecentSearch}
+                    onClearRecentSearches={handleClearRecentSearches}
                     onToggleIme={(enabled) =>
                       updateSettings({ ...settings, phoneticImeEnabled: enabled })
                     }
@@ -1169,6 +1304,12 @@ export function App() {
                     getEntries={getEntries}
                     checkWordleGuess={checkWordleGuess}
                     autocomplete={autocomplete}
+                    getPathfinderPuzzle={getPathfinderPuzzle}
+                    getPathfinderStep={getPathfinderStep}
+                    bookmarkSet={bookmarkSet}
+                    srsSet={srsSet}
+                    onToggleBookmark={handleToggleBookmark}
+                    onAddToSrs={handleAddToSrs}
                     onInspectId={inspectId}
                     isOverlayOpen={drawerOpen || settingsOpen || Boolean(shareEntry)}
                   />
@@ -1181,6 +1322,7 @@ export function App() {
                     settings={settings}
                     srsCards={srsCards}
                     knownIds={knownIds}
+                    bookmarkIds={bookmarkIds}
                     entriesById={entriesById}
                     headwordSet={headwordSet}
                     onEnsureEntries={ensureEntriesLoaded}
@@ -1198,6 +1340,8 @@ export function App() {
                       await deleteSrsCard(id);
                       setSrsCards((prev) => prev.filter((c) => c.entryId !== id));
                     }}
+                    onToggleBookmark={handleToggleBookmark}
+                    onAddToSrs={handleAddToSrs}
                     onInspectId={inspectId}
                     onInspectHeadword={inspectHeadword}
                     onNavigateDaily={() => handleSelectNavTab('daily')}
@@ -1264,12 +1408,14 @@ export function App() {
             }
             knownIds={knownSet}
             srsIds={srsSet}
+            bookmarkSet={bookmarkSet}
             onClose={() => closeInspectorDrawer('push')}
             onJumpToIndex={jumpTrailIndex}
             onInspectId={inspectId}
             onInspectHeadword={inspectHeadword}
             onAddToSrs={handleAddToSrs}
             onToggleKnown={handleToggleKnownFromDrawer}
+            onToggleBookmark={handleToggleBookmark}
             onNextRandom={handleNextRandomInDrawer}
             onShareEntry={setShareEntry}
             onSelectCategory={handleSelectCategoryJump}

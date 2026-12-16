@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  BookMarked,
   Brain,
   CheckCircle2,
   Eye,
   RotateCcw,
   Sparkles,
+  Star,
   Trash2,
 } from 'lucide-react';
 import type { DictionaryEntry, UserSettings } from '../types/dictionary.ts';
@@ -21,6 +23,7 @@ interface Props {
   settings: UserSettings;
   srsCards: StoredSrsCard[];
   knownIds: number[];
+  bookmarkIds?: number[];
   entriesById: Record<number, DictionaryEntry>;
   headwordSet: Set<string>;
   onEnsureEntries?: (ids: number[]) => unknown;
@@ -28,6 +31,8 @@ interface Props {
   onMarkKnown: (entryId: number) => void;
   onUnmarkKnown: (entryId: number) => void;
   onRemoveSrsCard: (entryId: number) => void;
+  onToggleBookmark?: (entryId: number) => void;
+  onAddToSrs?: (entryId: number) => void;
   onInspectId: (id: number) => void;
   onInspectHeadword: (hw: string) => void;
   onNavigateDaily: () => void;
@@ -46,6 +51,7 @@ export function ReviewView({
   settings,
   srsCards,
   knownIds,
+  bookmarkIds = [],
   entriesById,
   headwordSet,
   onEnsureEntries,
@@ -53,6 +59,8 @@ export function ReviewView({
   onMarkKnown,
   onUnmarkKnown,
   onRemoveSrsCard,
+  onToggleBookmark,
+  onAddToSrs,
   onInspectId,
   onInspectHeadword,
   onNavigateDaily,
@@ -61,10 +69,13 @@ export function ReviewView({
   const textDir = getUiDirection(lang);
   const [revealed, setRevealed] = useState(false);
   const [previews, setPreviews] = useState<ReviewPreviewOption[]>([]);
-  const [activeTab, setActiveTab] = useState<'queue' | 'deck' | 'known'>('queue');
+  const [activeTab, setActiveTab] = useState<'queue' | 'deck' | 'known' | 'saved'>('queue');
   const [knownLimit, setKnownLimit] = useState(KNOWN_PAGE_SIZE);
+  const [savedLimit, setSavedLimit] = useState(KNOWN_PAGE_SIZE);
 
   const visibleKnownIds = knownIds.slice(0, knownLimit);
+  const visibleSavedIds = bookmarkIds.slice(0, savedLimit);
+  const srsIdSet = new Set(srsCards.map((c) => c.entryId));
 
   // Lazily fetch missing entry metadata for visible Known Words (supports >120 known words)
   useEffect(() => {
@@ -74,6 +85,15 @@ export function ReviewView({
       void onEnsureEntries(missing);
     }
   }, [activeTab, visibleKnownIds.join(','), entriesById, onEnsureEntries]);
+
+  // Lazily fetch missing entry metadata for visible Saved / Bookmarked Words
+  useEffect(() => {
+    if (activeTab !== 'saved' || !onEnsureEntries) return;
+    const missing = visibleSavedIds.filter((id) => !entriesById[id]);
+    if (missing.length > 0) {
+      void onEnsureEntries(missing);
+    }
+  }, [activeTab, visibleSavedIds.join(','), entriesById, onEnsureEntries]);
 
   const now = new Date();
   const dueCards = srsCards
@@ -182,12 +202,12 @@ export function ReviewView({
       {/* Single-Row Sub-tabs */}
       <div
         dir={textDir}
-        className="grid grid-cols-3 gap-1.5 sm:flex sm:flex-wrap sm:gap-2"
+        className="grid grid-cols-4 gap-1 sm:flex sm:flex-wrap sm:gap-2"
       >
         <button
           type="button"
           onClick={() => setActiveTab('queue')}
-          className={`thaana-pill cursor-pointer rounded-xl px-2 sm:px-4 py-1.5 sm:py-2 text-center text-[11px] sm:text-xs font-semibold transition ${
+          className={`thaana-pill cursor-pointer truncate rounded-xl px-1.5 sm:px-4 py-1.5 sm:py-2 text-center text-[11px] sm:text-xs font-semibold transition ${
             activeTab === 'queue'
               ? 'bg-[#0D6E6E] text-white dark:bg-[#2DD4BF] dark:text-[#0B161A]'
               : 'border border-[#E4DCCE] bg-white text-[#52636A] dark:border-[#213840] dark:bg-[#132329] dark:text-[#9BB0B8]'
@@ -198,24 +218,40 @@ export function ReviewView({
         <button
           type="button"
           onClick={() => setActiveTab('deck')}
-          className={`thaana-pill cursor-pointer rounded-xl px-2 sm:px-4 py-1.5 sm:py-2 text-center text-[11px] sm:text-xs font-semibold transition ${
+          className={`thaana-pill cursor-pointer truncate rounded-xl px-1.5 sm:px-4 py-1.5 sm:py-2 text-center text-[11px] sm:text-xs font-semibold transition ${
             activeTab === 'deck'
               ? 'bg-[#0D6E6E] text-white dark:bg-[#2DD4BF] dark:text-[#0B161A]'
               : 'border border-[#E4DCCE] bg-white text-[#52636A] dark:border-[#213840] dark:bg-[#132329] dark:text-[#9BB0B8]'
           }`}
         >
-          {t(`ހުރިހާ (${srsCards.length})`, `All Cards (${srsCards.length})`, lang)}
+          <span className="sm:hidden">
+            {t(`ހުރިހާ (${srsCards.length})`, `All (${srsCards.length})`, lang)}
+          </span>
+          <span className="hidden sm:inline">
+            {t(`ހުރިހާ (${srsCards.length})`, `All Cards (${srsCards.length})`, lang)}
+          </span>
         </button>
         <button
           type="button"
           onClick={() => setActiveTab('known')}
-          className={`thaana-pill cursor-pointer rounded-xl px-2 sm:px-4 py-1.5 sm:py-2 text-center text-[11px] sm:text-xs font-semibold transition ${
+          className={`thaana-pill cursor-pointer truncate rounded-xl px-1.5 sm:px-4 py-1.5 sm:py-2 text-center text-[11px] sm:text-xs font-semibold transition ${
             activeTab === 'known'
               ? 'bg-[#0D6E6E] text-white dark:bg-[#2DD4BF] dark:text-[#0B161A]'
               : 'border border-[#E4DCCE] bg-white text-[#52636A] dark:border-[#213840] dark:bg-[#132329] dark:text-[#9BB0B8]'
           }`}
         >
           {t(`އެނގޭ (${knownIds.length})`, `Known (${knownIds.length})`, lang)}
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('saved')}
+          className={`thaana-pill cursor-pointer truncate rounded-xl px-1.5 sm:px-4 py-1.5 sm:py-2 text-center text-[11px] sm:text-xs font-semibold transition ${
+            activeTab === 'saved'
+              ? 'bg-[#0D6E6E] text-white dark:bg-[#2DD4BF] dark:text-[#0B161A]'
+              : 'border border-[#E4DCCE] bg-white text-[#52636A] dark:border-[#213840] dark:bg-[#132329] dark:text-[#9BB0B8]'
+          }`}
+        >
+          {t(`ރައްކާ (${bookmarkIds.length})`, `Saved (${bookmarkIds.length})`, lang)}
         </button>
       </div>
 
@@ -499,6 +535,131 @@ export function ReviewView({
                     {t(
                       `އިތުރު ބަސްތައް (${(knownIds.length - knownLimit).toLocaleString()} ބާކީ)`,
                       `Load More (${(knownIds.length - knownLimit).toLocaleString()} left)`,
+                      lang
+                    )}
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+        </section>
+      )}
+
+      {/* Saved / Bookmarked Words List */}
+      {activeTab === 'saved' && (
+        <section dir={textDir} className="space-y-3">
+          {bookmarkIds.length === 0 ? (
+            <div className="rounded-2xl border border-[#E4DCCE] bg-white p-8 text-center dark:border-[#213840] dark:bg-[#132329]">
+              <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-amber-500/12 text-amber-600 dark:bg-amber-400/15 dark:text-amber-300">
+                <Star className="h-5 w-5" />
+              </div>
+              <h3 className="mt-3 text-base font-bold text-[#142126] dark:text-[#F1F5F9]">
+                {t('އަދި އެއްވެސް ބަހެއް ރައްކާކުރެވިފައެއް ނުވެއެވެ.', 'No bookmarked words yet', lang)}
+              </h3>
+              <p className="mt-1 text-xs text-[#52636A] dark:text-[#9BB0B8]">
+                {t(
+                  'ދުވަހުގެ ބަސް، ބަސްފޮތް ނުވަތަ ލިޔުން ކިޔާ ބައިން ★ އަށް ފިތައިގެން ބަސްތައް ރައްކާކުރައްވާ.',
+                  'Tap the ★ icon on any word in Daily Words, Dictionary, or Reader to save it here.',
+                  lang
+                )}
+              </p>
+            </div>
+          ) : (
+            <>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {visibleSavedIds.map((id) => {
+                  const entry = entriesById[id];
+                  const inSrs = srsIdSet.has(id);
+                  return (
+                    <div
+                      key={id}
+                      className="flex items-center justify-between gap-2 rounded-2xl border border-[#E4DCCE] bg-white p-3.5 dark:border-[#213840] dark:bg-[#132329]"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => onInspectId(id)}
+                        className="min-w-0 flex-1 cursor-pointer text-start"
+                      >
+                        <div className="font-bold text-[#142126] hover:text-[#0D6E6E] dark:text-[#F1F5F9] dark:hover:text-[#2DD4BF]">
+                          {entry ? (
+                            <span dir="rtl" className="inline-block">
+                              {entry.headword}
+                            </span>
+                          ) : (
+                            <span
+                              aria-label="Loading word"
+                              className="inline-block h-4 w-20 animate-pulse rounded bg-[#E4DCCE]/70 align-middle dark:bg-[#213840]"
+                            />
+                          )}
+                        </div>
+                        {entry && (
+                          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-[#52636A] dark:text-[#9BB0B8]">
+                            {settings.showRomanization && entry.romanized && (
+                              <span dir="ltr" className="font-mono text-[11px]">
+                                /{entry.romanized}/
+                              </span>
+                            )}
+                            {settings.showEnglish && entry.enGloss && (
+                              <span dir="ltr" className="truncate text-[11px] font-medium text-[#0D6E6E] dark:text-[#2DD4BF]">
+                                {entry.enGloss}
+                              </span>
+                            )}
+                          </div>
+                        )}
+                      </button>
+
+                      <div className="flex shrink-0 items-center gap-1.5" dir="ltr">
+                        {onAddToSrs && (
+                          <button
+                            type="button"
+                            disabled={inSrs}
+                            onClick={() => onAddToSrs(id)}
+                            title={
+                              inSrs
+                                ? t('މުރާޖަޢާ ލިސްޓުގައި', 'In Review Queue', lang)
+                                : t('މުރާޖަޢާއަށް ލާ', 'Study in FSRS', lang)
+                            }
+                            className={`inline-flex cursor-pointer items-center gap-1 rounded-xl px-2.5 py-1 text-[11px] font-semibold transition ${
+                              inSrs
+                                ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                                : 'bg-[#0D6E6E] text-white hover:bg-[#095555] dark:bg-[#2DD4BF] dark:text-[#0B161A]'
+                            }`}
+                          >
+                            <BookMarked className="h-3 w-3 shrink-0" />
+                            <span dir={textDir}>
+                              {inSrs
+                                ? t('ލިސްޓުގައި', 'In FSRS', lang)
+                                : t('މުރާޖަޢާއަށް', 'Study', lang)}
+                            </span>
+                          </button>
+                        )}
+                        {onToggleBookmark && (
+                          <button
+                            type="button"
+                            onClick={() => onToggleBookmark(id)}
+                            aria-label={t('ބުކްމާކުން ނަގާ', 'Remove bookmark', lang)}
+                            title={t('ބުކްމާކުން ނަގާ', 'Remove bookmark', lang)}
+                            className="cursor-pointer rounded-xl border border-amber-400/50 bg-amber-500/10 p-1.5 text-amber-600 transition hover:bg-rose-50 hover:border-rose-300 hover:text-rose-600 dark:border-amber-400/40 dark:bg-amber-400/12 dark:text-amber-300 dark:hover:bg-rose-950/30 dark:hover:text-rose-400"
+                          >
+                            <Star className="h-3.5 w-3.5 fill-current" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {savedLimit < bookmarkIds.length && (
+                <div className="flex justify-center pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setSavedLimit((prev) => prev + KNOWN_PAGE_SIZE)}
+                    className="cursor-pointer rounded-2xl border border-[#E4DCCE] bg-white px-5 py-2 text-xs font-semibold text-[#142126] transition hover:border-[#0D6E6E] hover:text-[#0D6E6E] dark:border-[#213840] dark:bg-[#132329] dark:text-[#F1F5F9]"
+                  >
+                    {t(
+                      `އިތުރު ބަސްތައް (${(bookmarkIds.length - savedLimit).toLocaleString()} ބާކީ)`,
+                      `Load More (${(bookmarkIds.length - savedLimit).toLocaleString()} left)`,
                       lang
                     )}
                   </button>

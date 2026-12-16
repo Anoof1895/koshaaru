@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import {
   Search,
   Keyboard,
@@ -6,17 +6,20 @@ import {
   X,
   Sparkles,
   Languages,
-  Shuffle,
   RefreshCw,
   Dices,
   Compass,
   ChevronDown,
   ChevronUp,
+  Star,
+  Clock,
+  BookOpenText,
 } from 'lucide-react';
 import type {
   CategoryTag,
   DialectTag,
   DictionaryEntry,
+  DictionarySortMode,
   RegisterTag,
   SearchFilters,
   SearchMatchMode,
@@ -24,6 +27,8 @@ import type {
   UserSettings,
 } from '../types/dictionary.ts';
 import type { SearchResponse } from '../hooks/useDictionary.ts';
+import type { PassageAnalysisResult } from '../lib/dhivehiMorph.ts';
+import type { DictMode } from '../lib/urlState.ts';
 import {
   CATEGORY_KEYS,
   CATEGORY_META,
@@ -40,6 +45,15 @@ import { CategoryIcon } from '../components/CategoryIcon.tsx';
 import { DictionaryResultCard } from '../components/DictionaryResultCard.tsx';
 import { VirtualThaanaKeyboard } from '../components/VirtualThaanaKeyboard.tsx';
 
+const DhivehiReaderView = lazy(() =>
+  import('./DhivehiReaderView.tsx').then((m) => ({
+    default: m.DhivehiReaderView,
+  }))
+);
+
+const EMPTY_SET = new Set<number>();
+const NOOP_ID = (_id: number) => {};
+
 export type DictionaryFilterState = Omit<SearchFilters, 'query'>;
 
 export const DEFAULT_DICTIONARY_FILTERS: DictionaryFilterState = {
@@ -51,6 +65,7 @@ export const DEFAULT_DICTIONARY_FILTERS: DictionaryFilterState = {
   hasFamily: false,
   hasSynonyms: false,
   searchInDefinitions: true,
+  sortBy: 'popular',
   randomOrder: false,
   randomSeed: 1,
 };
@@ -59,6 +74,9 @@ interface Props {
   settings: UserSettings;
   headwordSet: Set<string>;
   categoryCounts?: Record<CategoryTag, number>;
+  dictMode?: DictMode;
+  onDictModeChange?: (mode: DictMode) => void;
+  focusSearchTrigger?: number;
   query?: string;
   onQueryChange?: (next: string) => void;
   filters?: DictionaryFilterState;
@@ -74,6 +92,16 @@ interface Props {
     offset?: number,
     limit?: number
   ) => Promise<SearchResponse>;
+  analyzePassage?: (text: string) => Promise<PassageAnalysisResult>;
+  bookmarkIds?: number[];
+  bookmarkSet?: Set<number>;
+  srsSet?: Set<number>;
+  onToggleBookmark?: (entryId: number) => void;
+  onAddToSrs?: (entryId: number) => void;
+  recentSearches?: string[];
+  onRecordRecentSearch?: (query: string) => void;
+  onRemoveRecentSearch?: (query: string) => void;
+  onClearRecentSearches?: () => void;
   onToggleIme: (enabled: boolean) => void;
   onToggleEnglish: (enabled: boolean) => void;
   onToggleTopicsExpanded?: (expanded: boolean) => void;
@@ -124,6 +152,9 @@ export function DictionaryView({
   settings,
   headwordSet,
   categoryCounts,
+  dictMode: controlledDictMode,
+  onDictModeChange,
+  focusSearchTrigger = 0,
   query: controlledQuery,
   onQueryChange,
   filters: controlledFilters,
@@ -131,6 +162,16 @@ export function DictionaryView({
   externalCategory,
   onExternalCategoryApplied,
   searchFn,
+  analyzePassage,
+  bookmarkIds = [],
+  bookmarkSet,
+  srsSet,
+  onToggleBookmark,
+  onAddToSrs,
+  recentSearches = [],
+  onRecordRecentSearch,
+  onRemoveRecentSearch,
+  onClearRecentSearches,
   onToggleIme,
   onToggleEnglish,
   onToggleTopicsExpanded,
@@ -140,6 +181,14 @@ export function DictionaryView({
   onShareEntry,
 }: Props) {
   const lang = settings.uiLanguage;
+  const textDir = getUiDirection(lang);
+  const [internalDictMode, setInternalDictMode] = useState<DictMode>('search');
+  const activeMode: DictMode = controlledDictMode ?? internalDictMode;
+  const setActiveMode = (next: DictMode) => {
+    if (onDictModeChange) onDictModeChange(next);
+    else setInternalDictMode(next);
+  };
+
   const [internalInput, setInternalInput] = useState('');
   const rawInput = controlledQuery !== undefined ? controlledQuery : internalInput;
   const setRawInput = useCallback(
@@ -154,8 +203,16 @@ export function DictionaryView({
     [onQueryChange, rawInput]
   );
 
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const stripRef = useRef<HTMLDivElement>(null);
+  const [stripFade, setStripFade] = useState<{ left: boolean; right: boolean }>({
+    left: false,
+    right: false,
+  });
+
   const [showKeyboard, setShowKeyboard] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
+  const [showBookmarksOnly, setShowBookmarksOnly] = useState(false);
   const [topicsExpanded, setTopicsExpanded] = useState<boolean>(() => {
     try {
       const cached = localStorage.getItem('dhivehi_hub_topics_expanded');
@@ -215,13 +272,75 @@ export function DictionaryView({
   const searchGenRef = useRef(0);
 
   const effectiveQuery = rawInput;
+  const effectiveSort: DictionarySortMode =
+    filters.sortBy ?? (filters.randomOrder ? 'random' : 'popular');
+  const bookmarkIdsKey = showBookmarksOnly ? bookmarkIds.join(',') : '';
+
+  const buildActiveSearchFilters = useCallback((): SearchFilters => {
+    return {
+      ...filters,
+      sortBy: effectiveSort,
+      randomOrder: effectiveSort === 'random',
+      onlyIds: showBookmarksOnly ? bookmarkIds : undefined,
+      query: effectiveQuery,
+    };
+  }, [filters, effectiveSort, showBookmarksOnly, bookmarkIds, effectiveQuery]);
+
+  // Focus search input when global `/` shortcut triggers
+  useEffect(() => {
+    if (!focusSearchTrigger || activeMode !== 'search') return;
+    searchInputRef.current?.focus();
+    searchInputRef.current?.select();
+  }, [focusSearchTrigger, activeMode]);
+
+  // Progressive Escape handler (no modal open):
+  // 1) focused non-empty input -> clear & keep focus
+  // 2) focused empty input -> blur
+  // 3) unfocused -> close virtual keyboard / filters
+  const escStateRef = useRef({
+    rawInput: '',
+    showKeyboard: false,
+    showFilters: false,
+  });
+  escStateRef.current = { rawInput, showKeyboard, showFilters };
 
   useEffect(() => {
+    if (activeMode !== 'search') return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+      if (document.querySelector('[aria-modal="true"]')) return;
+
+      const inputEl = searchInputRef.current;
+      const isInputFocused = Boolean(inputEl && document.activeElement === inputEl);
+
+      if (isInputFocused) {
+        e.preventDefault();
+        if (escStateRef.current.rawInput.length > 0) {
+          setRawInput('');
+          inputEl?.focus();
+        } else {
+          inputEl?.blur();
+        }
+        return;
+      }
+
+      if (escStateRef.current.showKeyboard || escStateRef.current.showFilters) {
+        e.preventDefault();
+        setShowKeyboard(false);
+        setShowFilters(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeMode, setRawInput]);
+
+  useEffect(() => {
+    if (activeMode !== 'search') return;
     const gen = ++searchGenRef.current;
     setLoadingMore(false);
     const timer = setTimeout(() => {
       setLoading(true);
-      searchFn({ ...filters, query: effectiveQuery }, 0, 30)
+      searchFn(buildActiveSearchFilters(), 0, 30)
         .then((res) => {
           if (gen !== searchGenRef.current) return;
           setTotal(res.total);
@@ -237,14 +356,25 @@ export function DictionaryView({
     return () => {
       clearTimeout(timer);
     };
-  }, [effectiveQuery, filters, searchFn]);
+  }, [activeMode, effectiveQuery, filters, effectiveSort, showBookmarksOnly, bookmarkIdsKey, searchFn, buildActiveSearchFilters]);
+
+  // Record settled searches (>=2 chars & total > 0) after 1200ms
+  useEffect(() => {
+    if (activeMode !== 'search' || !onRecordRecentSearch) return;
+    const trimmed = effectiveQuery.trim();
+    if (loading || trimmed.length < 2 || total <= 0) return;
+    const timer = window.setTimeout(() => {
+      onRecordRecentSearch(trimmed);
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [activeMode, effectiveQuery, loading, total, onRecordRecentSearch]);
 
   const handleLoadMore = async () => {
     const gen = searchGenRef.current;
     setLoadingMore(true);
     try {
       const res = await searchFn(
-        { ...filters, query: effectiveQuery },
+        buildActiveSearchFilters(),
         entries.length,
         30
       );
@@ -262,6 +392,17 @@ export function DictionaryView({
     setRawInput(val);
   };
 
+  const handleInspectFromResult = useCallback(
+    (id: number) => {
+      const trimmed = rawInput.trim();
+      if (trimmed.length >= 2 && onRecordRecentSearch) {
+        onRecordRecentSearch(trimmed);
+      }
+      onInspectId(id);
+    },
+    [rawInput, onRecordRecentSearch, onInspectId]
+  );
+
   const handleToggleCategory = useCallback(
     (cat: CategoryTag) => {
       setFilters((f) => ({
@@ -272,17 +413,19 @@ export function DictionaryView({
     [setFilters]
   );
 
-  const handleToggleRandomOrder = () => {
+  const handleSelectSortMode = (nextSort: DictionarySortMode) => {
     setFilters((f) => ({
       ...f,
-      randomOrder: !f.randomOrder,
-      randomSeed: !f.randomOrder ? createRandomSeed() : f.randomSeed,
+      sortBy: nextSort,
+      randomOrder: nextSort === 'random',
+      randomSeed: nextSort === 'random' ? createRandomSeed() : f.randomSeed,
     }));
   };
 
   const handleReshuffle = () => {
     setFilters((f) => ({
       ...f,
+      sortBy: 'random',
       randomOrder: true,
       randomSeed: createRandomSeed(),
     }));
@@ -295,9 +438,9 @@ export function DictionaryView({
     (filters.dialect ? 1 : 0) +
     (filters.register ? 1 : 0) +
     (filters.hasFamily ? 1 : 0) +
-    (filters.hasSynonyms ? 1 : 0);
+    (filters.hasSynonyms ? 1 : 0) +
+    (showBookmarksOnly ? 1 : 0);
 
-  const textDir = getUiDirection(lang);
   const hasThaanaInput = /[\u0780-\u07BF]/.test(rawInput);
   const hasLatinInput = /[A-Za-z0-9]/.test(rawInput);
   const searchInputDir: 'ltr' | 'rtl' = hasThaanaInput
@@ -312,68 +455,236 @@ export function DictionaryView({
   const showTopicsGrid =
     topicsExpanded && !showKeyboard && rawInput.trim().length === 0;
 
+  const updateStripFade = useCallback(() => {
+    const el = stripRef.current;
+    if (!el) return;
+    const maxScroll = el.scrollWidth - el.clientWidth;
+    if (maxScroll <= 2) {
+      setStripFade({ left: false, right: false });
+      return;
+    }
+    if (textDir === 'rtl') {
+      const offset = Math.abs(el.scrollLeft);
+      setStripFade({
+        right: offset > 2,
+        left: offset < maxScroll - 2,
+      });
+    } else {
+      setStripFade({
+        left: el.scrollLeft > 2,
+        right: el.scrollLeft < maxScroll - 2,
+      });
+    }
+  }, [textDir]);
+
+  useEffect(() => {
+    if (showTopicsGrid || activeMode !== 'search') return;
+    updateStripFade();
+    window.addEventListener('resize', updateStripFade);
+    return () => window.removeEventListener('resize', updateStripFade);
+  }, [showTopicsGrid, activeMode, updateStripFade]);
+
   const activeCategoryMeta = filters.category
     ? CATEGORY_META[filters.category]
     : null;
 
   return (
     <div className="space-y-4 sm:space-y-5">
-      {/* Search Console */}
-      <section className="rounded-3xl border border-[#E4DCCE] bg-white p-3.5 sm:p-5 shadow-xs dark:border-[#213840] dark:bg-[#132329]">
-        <div className="flex flex-col gap-2.5 sm:gap-3">
+      {/* Top Compact Mode Switcher (Search | Reader) */}
+      {analyzePassage && (
+        <div
+          dir={textDir}
+          className="flex items-center justify-between gap-2 rounded-2xl border border-[#E4DCCE] bg-white px-3 py-2 shadow-xs dark:border-[#213840] dark:bg-[#132329]"
+        >
+          <span className="text-xs font-semibold text-[#52636A] dark:text-[#9BB0B8]">
+            {activeMode === 'search'
+              ? t('ރަދީފު ބަސްފޮތް', 'Radheef Dictionary', lang)
+              : t('ދިވެހި ލިޔުން ކިޔާ ބައި', 'Dhivehi Passage Reader', lang)}
+          </span>
           <div
-            dir={textDir}
-            className="flex items-center gap-2 rounded-2xl border border-[#E4DCCE] bg-[#FAF7F2] px-3 py-1.5 focus-within:border-[#0D6E6E] dark:border-[#213840] dark:bg-[#0B161A] dark:focus-within:border-[#2DD4BF]"
+            role="tablist"
+            aria-label={t('ބަސްފޮތް މޯޑު', 'Dictionary mode', lang)}
+            dir="ltr"
+            className="inline-flex items-center rounded-xl border border-[#E4DCCE] bg-[#FAF7F2] p-0.5 dark:border-[#213840] dark:bg-[#0F1E24]"
           >
-            <Search className="h-5 w-5 shrink-0 text-[#52636A] dark:text-[#9BB0B8]" />
-            <input
-              type="text"
-              dir={searchInputDir}
-              value={rawInput}
-              onChange={(e) => handleInputChange(e.target.value)}
-              placeholder={
-                filters.matchMode === 'suffix'
-                  ? t(
-                      'ނިމޭ އަކުރު ނުވަތަ ޤާފިޔާ...',
-                      'Ending or rhyme (e.g. aa, un)...',
-                      lang
-                    )
-                  : t(
-                      'ތާނަ، ލެޓިން، އިނގިރޭސިން ހޯދާ...',
-                      'Search Thaana, Latin, English...',
-                      lang
-                    )
-              }
-              className={`min-w-0 flex-1 text-ellipsis bg-transparent px-1 py-1.5 text-base text-[#142126] placeholder:text-[#52636A] focus:outline-none dark:text-[#F1F5F9] dark:placeholder:text-[#9BB0B8] ${
-                searchInputDir === 'rtl' ? 'text-right' : 'text-left'
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeMode === 'search'}
+              onClick={() => setActiveMode('search')}
+              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-[10px] px-3 py-1 text-xs font-bold transition ${
+                activeMode === 'search'
+                  ? 'bg-[#0D6E6E] text-white shadow-xs dark:bg-[#2DD4BF] dark:text-[#0B161A]'
+                  : 'text-[#52636A] hover:text-[#142126] dark:text-[#9BB0B8] dark:hover:text-[#F1F5F9]'
               }`}
-            />
-            <div className="flex shrink-0 items-center gap-1">
-              {rawInput && (
-                <button
-                  type="button"
-                  onClick={() => setRawInput('')}
-                  aria-label="Clear search"
-                  className="cursor-pointer rounded-xl p-1.5 text-[#52636A] hover:bg-[#E4DCCE]/50 dark:text-[#9BB0B8]"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => setShowKeyboard((v) => !v)}
-                aria-label="Toggle Thaana keyboard"
-                aria-pressed={showKeyboard}
-                className={`cursor-pointer rounded-xl p-2 transition ${
-                  showKeyboard
-                    ? 'bg-[#0D6E6E] text-white dark:bg-[#2DD4BF] dark:text-[#0B161A]'
-                    : 'text-[#52636A] hover:bg-[#F2ECE1] dark:text-[#9BB0B8] dark:hover:bg-[#182C33]'
-                }`}
-              >
-                <Keyboard className="h-4 w-4" />
-              </button>
-            </div>
+            >
+              <Search className="h-3.5 w-3.5 shrink-0" />
+              <span dir={textDir}>{t('ބަސްފޮތް', 'Search', lang)}</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeMode === 'reader'}
+              onClick={() => setActiveMode('reader')}
+              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-[10px] px-3 py-1 text-xs font-bold transition ${
+                activeMode === 'reader'
+                  ? 'bg-[#0D6E6E] text-white shadow-xs dark:bg-[#2DD4BF] dark:text-[#0B161A]'
+                  : 'text-[#52636A] hover:text-[#142126] dark:text-[#9BB0B8] dark:hover:text-[#F1F5F9]'
+              }`}
+            >
+              <BookOpenText className="h-3.5 w-3.5 shrink-0" />
+              <span dir={textDir}>{t('ލިޔުން ކިޔުން', 'Reader', lang)}</span>
+            </button>
           </div>
+        </div>
+      )}
+
+      {activeMode === 'reader' && analyzePassage ? (
+        <Suspense
+          fallback={
+            <div
+              aria-busy="true"
+              className="space-y-4 rounded-3xl border border-[#E4DCCE] bg-white p-5 dark:border-[#213840] dark:bg-[#132329]"
+            >
+              <div className="h-6 w-48 animate-pulse rounded-xl bg-[#E4DCCE]/70 dark:bg-[#213840]" />
+              <div className="h-32 w-full animate-pulse rounded-2xl bg-[#FAF7F2] dark:bg-[#0F1E24]" />
+            </div>
+          }
+        >
+          <DhivehiReaderView
+            settings={settings}
+            analyzePassage={analyzePassage}
+            bookmarkSet={bookmarkSet ?? EMPTY_SET}
+            srsSet={srsSet ?? EMPTY_SET}
+            onToggleBookmark={onToggleBookmark ?? NOOP_ID}
+            onAddToSrs={onAddToSrs ?? NOOP_ID}
+            onInspectId={onInspectId}
+            onShareEntry={onShareEntry}
+          />
+        </Suspense>
+      ) : (
+        <>
+          {/* Search Console */}
+          <section className="rounded-3xl border border-[#E4DCCE] bg-white p-3.5 sm:p-5 shadow-xs dark:border-[#213840] dark:bg-[#132329]">
+            <div className="flex flex-col gap-2.5 sm:gap-3">
+              <div
+                dir={textDir}
+                className="flex items-center gap-2 rounded-2xl border border-[#E4DCCE] bg-[#FAF7F2] px-3 py-1.5 focus-within:border-[#0D6E6E] dark:border-[#213840] dark:bg-[#0B161A] dark:focus-within:border-[#2DD4BF]"
+              >
+                <Search className="h-5 w-5 shrink-0 text-[#52636A] dark:text-[#9BB0B8]" />
+                <input
+                  ref={searchInputRef}
+                  type="text"
+                  dir={searchInputDir}
+                  value={rawInput}
+                  onChange={(e) => handleInputChange(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && onRecordRecentSearch) {
+                      const trimmed = rawInput.trim();
+                      if (trimmed.length >= 2) {
+                        onRecordRecentSearch(trimmed);
+                      }
+                    }
+                  }}
+                  placeholder={
+                    filters.matchMode === 'suffix'
+                      ? t(
+                          'ނިމޭ އަކުރު ނުވަތަ ޤާފިޔާ...',
+                          'Ending or rhyme (e.g. aa, un)...',
+                          lang
+                        )
+                      : t(
+                          'ތާނަ، ލެޓިން، އިނގިރޭސިން ހޯދާ...',
+                          'Search Thaana, Latin, EN...',
+                          lang
+                        )
+                  }
+                  className={`min-w-0 flex-1 text-ellipsis bg-transparent px-1 py-1.5 text-base text-[#142126] placeholder:text-[#52636A] focus:outline-none dark:text-[#F1F5F9] dark:placeholder:text-[#9BB0B8] ${
+                    searchInputDir === 'rtl' ? 'text-right' : 'text-left'
+                  }`}
+                />
+                <div className="flex shrink-0 items-center gap-1">
+                  {!rawInput && (
+                    <kbd
+                      dir="ltr"
+                      title={t('ހޯދުމަށް / ފިތާލާ', 'Press / to search', lang)}
+                      className="hidden sm:inline-flex h-6 min-w-6 items-center justify-center rounded-md border border-[#E4DCCE] bg-white px-1.5 font-mono text-[11px] font-semibold text-[#52636A] dark:border-[#213840] dark:bg-[#132329] dark:text-[#9BB0B8]"
+                    >
+                      /
+                    </kbd>
+                  )}
+                  {rawInput && (
+                    <button
+                      type="button"
+                      onClick={() => setRawInput('')}
+                      aria-label="Clear search"
+                      className="cursor-pointer rounded-xl p-1.5 text-[#52636A] hover:bg-[#E4DCCE]/50 dark:text-[#9BB0B8]"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setShowKeyboard((v) => !v)}
+                    aria-label="Toggle Thaana keyboard"
+                    aria-pressed={showKeyboard}
+                    className={`cursor-pointer rounded-xl p-2 transition ${
+                      showKeyboard
+                        ? 'bg-[#0D6E6E] text-white dark:bg-[#2DD4BF] dark:text-[#0B161A]'
+                        : 'text-[#52636A] hover:bg-[#F2ECE1] dark:text-[#9BB0B8] dark:hover:bg-[#182C33]'
+                    }`}
+                  >
+                    <Keyboard className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Recent Searches Chips */}
+              {rawInput.trim() === '' && recentSearches.length > 0 && (
+                <div
+                  dir={textDir}
+                  className="flex flex-wrap items-center gap-1.5 text-xs"
+                >
+                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#52636A] dark:text-[#9BB0B8]">
+                    <Clock className="h-3 w-3 shrink-0" />
+                    <span>{t('ފަހުން ހޯދި:', 'Recent:', lang)}</span>
+                  </span>
+                  {recentSearches.map((item) => (
+                    <span
+                      key={item}
+                      className="inline-flex items-center overflow-hidden rounded-full border border-[#E4DCCE] bg-[#FAF7F2] text-xs dark:border-[#213840] dark:bg-[#0F1E24]"
+                    >
+                      <button
+                        type="button"
+                        dir="auto"
+                        onClick={() => setRawInput(item)}
+                        className="cursor-pointer px-2.5 py-0.5 font-medium text-[#142126] transition hover:text-[#0D6E6E] dark:text-[#F1F5F9] dark:hover:text-[#2DD4BF]"
+                      >
+                        {item}
+                      </button>
+                      {onRemoveRecentSearch && (
+                        <button
+                          type="button"
+                          onClick={() => onRemoveRecentSearch(item)}
+                          aria-label={`Remove ${item}`}
+                          className="cursor-pointer px-1.5 py-0.5 text-[#52636A] transition hover:bg-[#E4DCCE]/60 hover:text-rose-600 dark:text-[#9BB0B8] dark:hover:bg-[#213840]"
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      )}
+                    </span>
+                  ))}
+                  {onClearRecentSearches && (
+                    <button
+                      type="button"
+                      onClick={onClearRecentSearches}
+                      className="cursor-pointer px-1.5 py-0.5 text-[11px] font-semibold text-[#D95D39] hover:underline dark:text-[#FB923C]"
+                    >
+                      {t('ފޮހެލާ', 'Clear', lang)}
+                    </button>
+                  )}
+                </div>
+              )}
 
           {/* Non-Destructive Live Thaana Phonetic Preview Chip */}
           {phoneticPreview && (
@@ -452,30 +763,78 @@ export function DictionaryView({
                 <span>{t('އިނގިރޭސި', 'English Gloss', lang)}</span>
               </button>
 
-              {/* Random Shuffle Toggle + Reshuffle */}
-              <div className="inline-flex items-center">
+              {/* Saved / Bookmarked Filter Toggle */}
+              {onToggleBookmark && (
                 <button
                   type="button"
-                  aria-pressed={Boolean(filters.randomOrder)}
-                  onClick={handleToggleRandomOrder}
-                  className={`thaana-pill inline-flex cursor-pointer items-center gap-1.5 border px-2.5 sm:px-3 py-1 text-xs font-semibold transition ${
-                    filters.randomOrder
-                      ? 'rounded-s-xl border-[#0D6E6E] bg-[#0D6E6E]/12 text-[#0D6E6E] dark:border-[#2DD4BF] dark:bg-[#2DD4BF]/15 dark:text-[#2DD4BF]'
-                      : 'rounded-xl border-[#E4DCCE] bg-[#FAF7F2] text-[#52636A] hover:border-[#0D6E6E]/50 dark:border-[#213840] dark:bg-[#182C33] dark:text-[#9BB0B8]'
+                  aria-pressed={showBookmarksOnly}
+                  onClick={() => setShowBookmarksOnly((v) => !v)}
+                  className={`thaana-pill inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-2.5 sm:px-3 py-1 text-xs font-semibold transition ${
+                    showBookmarksOnly
+                      ? 'border-amber-400 bg-amber-500/15 text-amber-800 dark:border-amber-400/70 dark:bg-amber-400/20 dark:text-amber-200'
+                      : 'border-[#E4DCCE] bg-[#FAF7F2] text-[#52636A] hover:border-amber-400/60 dark:border-[#213840] dark:bg-[#182C33] dark:text-[#9BB0B8]'
                   }`}
                 >
-                  <Shuffle className="h-3.5 w-3.5 shrink-0" />
-                  <span>{t('ރެންޑަމް', 'Random', lang)}</span>
+                  <Star
+                    className={`h-3.5 w-3.5 shrink-0 ${
+                      showBookmarksOnly
+                        ? 'fill-amber-500 text-amber-500 dark:fill-amber-400 dark:text-amber-400'
+                        : ''
+                    }`}
+                  />
+                  <span>
+                    {t(
+                      `ރައްކާ (${bookmarkIds.length})`,
+                      `Saved (${bookmarkIds.length})`,
+                      lang
+                    )}
+                  </span>
                 </button>
-                {filters.randomOrder && (
+              )}
+
+              {/* 3-Way Sort Control (Popular | ހ–ޱ | Random) + Inline Reshuffle */}
+              <div className="inline-flex items-center gap-1" dir="ltr">
+                <div
+                  role="group"
+                  aria-label={t('ތަރުތީބު', 'Sort order', lang)}
+                  className="inline-flex items-center rounded-xl border border-[#E4DCCE] bg-[#FAF7F2] p-0.5 dark:border-[#213840] dark:bg-[#182C33]"
+                >
+                  {(
+                    [
+                      { key: 'popular', label: t('މަޝްހޫރު', 'Popular', lang) },
+                      { key: 'alpha', label: 'ހ–ޱ' },
+                      { key: 'random', label: t('ރެންޑަމް', 'Random', lang) },
+                    ] as Array<{ key: DictionarySortMode; label: string }>
+                  ).map((opt) => {
+                    const active = effectiveSort === opt.key;
+                    return (
+                      <button
+                        key={opt.key}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => handleSelectSortMode(opt.key)}
+                        className={`cursor-pointer rounded-[9px] px-2 sm:px-2.5 py-1 text-xs font-semibold transition ${
+                          active
+                            ? 'bg-[#0D6E6E] text-white shadow-xs dark:bg-[#2DD4BF] dark:text-[#0B161A]'
+                            : 'text-[#52636A] hover:text-[#142126] dark:text-[#9BB0B8] dark:hover:text-[#F1F5F9]'
+                        }`}
+                      >
+                        <span dir={opt.key === 'alpha' ? 'rtl' : textDir}>
+                          {opt.label}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+                {effectiveSort === 'random' && (
                   <button
                     type="button"
                     onClick={handleReshuffle}
                     title={t('އަލުން އެކުވެލާ', 'Reshuffle results', lang)}
-                    className="thaana-pill inline-flex cursor-pointer items-center gap-1 rounded-e-xl border border-s-0 border-[#0D6E6E] bg-[#0D6E6E] px-2.5 py-1 text-xs font-semibold text-white transition hover:bg-[#095555] dark:border-[#2DD4BF] dark:bg-[#2DD4BF] dark:text-[#0B161A]"
+                    className="thaana-pill inline-flex cursor-pointer items-center gap-1 rounded-xl border border-[#0D6E6E] bg-[#0D6E6E] px-2.5 py-1 text-xs font-semibold text-white transition hover:bg-[#095555] dark:border-[#2DD4BF] dark:bg-[#2DD4BF] dark:text-[#0B161A]"
                   >
                     <RefreshCw className="h-3.5 w-3.5 shrink-0" />
-                    <span>{t('އަލުން', 'Reshuffle', lang)}</span>
+                    <span dir={textDir}>{t('އަލުން', 'Reshuffle', lang)}</span>
                   </button>
                 )}
               </div>
@@ -483,7 +842,7 @@ export function DictionaryView({
               {/* Surprise Me Button */}
               <button
                 type="button"
-                onClick={() => onSurpriseMe({ ...filters, query: effectiveQuery })}
+                onClick={() => onSurpriseMe(buildActiveSearchFilters())}
                 className="thaana-pill inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#D95D39]/40 bg-[#D95D39]/12 px-2.5 sm:px-3 py-1 text-xs font-semibold text-[#B84524] transition hover:bg-[#D95D39]/20 dark:border-[#FB923C]/40 dark:bg-[#FB923C]/15 dark:text-[#FB923C]"
               >
                 <Dices className="h-3.5 w-3.5 shrink-0" />
@@ -696,7 +1055,8 @@ export function DictionaryView({
                 {activeFilterCount > 0 && (
                   <button
                     type="button"
-                    onClick={() =>
+                    onClick={() => {
+                      setShowBookmarksOnly(false);
                       setFilters((f) => ({
                         ...f,
                         matchMode: 'any',
@@ -706,8 +1066,8 @@ export function DictionaryView({
                         register: '',
                         hasFamily: false,
                         hasSynonyms: false,
-                      }))
-                    }
+                      }));
+                    }}
                     className="ms-auto cursor-pointer text-xs font-semibold text-[#D95D39] hover:underline dark:text-[#FB923C]"
                   >
                     {t('ފިލްޓަރުތައް ފޮހެލާ', 'Reset Filters', lang)}
@@ -827,37 +1187,55 @@ export function DictionaryView({
             })}
           </div>
         ) : (
-          <div className="mt-2.5 flex items-center gap-1.5 overflow-x-auto pb-1">
-            {CATEGORY_KEYS.map((cat) => {
-              const meta = CATEGORY_META[cat];
-              const active = filters.category === cat;
-              const count = categoryCounts?.[cat];
-              return (
-                <button
-                  key={cat}
-                  type="button"
-                  dir={textDir}
-                  aria-pressed={active}
-                  onClick={() => handleToggleCategory(cat)}
-                  className={`thaana-pill inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition ${
-                    active
-                      ? 'border-[#0D6E6E] bg-[#0D6E6E] text-white dark:border-[#2DD4BF] dark:bg-[#2DD4BF] dark:text-[#0B161A]'
-                      : 'border-[#E4DCCE] bg-[#FAF7F2] text-[#52636A] hover:border-[#0D6E6E]/50 hover:text-[#142126] dark:border-[#213840] dark:bg-[#0F1E24] dark:text-[#9BB0B8]'
-                  }`}
-                >
-                  <CategoryIcon category={cat} className="h-3.5 w-3.5 shrink-0" />
-                  <span>{formatBiLabel(meta.shortLabel, lang)}</span>
-                  {typeof count === 'number' && (
-                    <span
-                      dir="ltr"
-                      className="font-mono text-[10px] opacity-80"
-                    >
-                      {count.toLocaleString()}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
+          <div className="relative mt-2.5">
+            {stripFade.left && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-y-0 left-0 z-10 w-8 bg-gradient-to-r from-white to-transparent dark:from-[#132329]"
+              />
+            )}
+            {stripFade.right && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-y-0 right-0 z-10 w-8 bg-gradient-to-l from-white to-transparent dark:from-[#132329]"
+              />
+            )}
+            <div
+              ref={stripRef}
+              onScroll={updateStripFade}
+              className="koshaaru-strip-scroll flex items-center gap-1.5 overflow-x-auto pb-2"
+            >
+              {CATEGORY_KEYS.map((cat) => {
+                const meta = CATEGORY_META[cat];
+                const active = filters.category === cat;
+                const count = categoryCounts?.[cat];
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    dir={textDir}
+                    aria-pressed={active}
+                    onClick={() => handleToggleCategory(cat)}
+                    className={`thaana-pill inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition ${
+                      active
+                        ? 'border-[#0D6E6E] bg-[#0D6E6E] text-white dark:border-[#2DD4BF] dark:bg-[#2DD4BF] dark:text-[#0B161A]'
+                        : 'border-[#E4DCCE] bg-[#FAF7F2] text-[#52636A] hover:border-[#0D6E6E]/50 hover:text-[#142126] dark:border-[#213840] dark:bg-[#0F1E24] dark:text-[#9BB0B8]'
+                    }`}
+                  >
+                    <CategoryIcon category={cat} className="h-3.5 w-3.5 shrink-0" />
+                    <span>{formatBiLabel(meta.shortLabel, lang)}</span>
+                    {typeof count === 'number' && (
+                      <span
+                        dir="ltr"
+                        className="font-mono text-[10px] opacity-80"
+                      >
+                        {count.toLocaleString()}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         )}
       </section>
@@ -897,7 +1275,8 @@ export function DictionaryView({
                 {activeFilterCount > 0 && (
                   <button
                     type="button"
-                    onClick={() =>
+                    onClick={() => {
+                      setShowBookmarksOnly(false);
                       setFilters((f) => ({
                         ...f,
                         matchMode: 'any',
@@ -907,8 +1286,8 @@ export function DictionaryView({
                         register: '',
                         hasFamily: false,
                         hasSynonyms: false,
-                      }))
-                    }
+                      }));
+                    }}
                     className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#E4DCCE] bg-[#FAF7F2] px-4 py-2 text-xs font-semibold text-[#142126] transition hover:border-[#D95D39] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#F1F5F9]"
                   >
                     <span>{t('ފިލްޓަރުތައް ފޮހެލާ', 'Reset Filters', lang)}</span>
@@ -927,7 +1306,9 @@ export function DictionaryView({
               showRomanization={settings.showRomanization}
               showEnglish={settings.showEnglish}
               headwordSet={headwordSet}
-              onInspectId={onInspectId}
+              isBookmarked={Boolean(bookmarkSet?.has(entry.id))}
+              onToggleBookmark={onToggleBookmark}
+              onInspectId={handleInspectFromResult}
               onInspectHeadword={onInspectHeadword}
               onShareEntry={onShareEntry}
               onToggleCategory={handleToggleCategory}
@@ -954,6 +1335,8 @@ export function DictionaryView({
           </div>
         )}
       </section>
+        </>
+      )}
     </div>
   );
 }

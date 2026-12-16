@@ -33,6 +33,11 @@ export interface KnownWordRecord {
   markedAt: string;
 }
 
+export interface BookmarkRecord {
+  entryId: number;
+  savedAt: string;
+}
+
 interface DhivehiHubDB extends DBSchema {
   dict_cache: {
     key: string;
@@ -200,6 +205,50 @@ export async function getDailyProgress(): Promise<DailyProgressState | null> {
 
 export async function saveDailyProgress(state: DailyProgressState): Promise<void> {
   await setMetaValue('daily_progress', state);
+}
+
+export async function getAllBookmarks(): Promise<BookmarkRecord[]> {
+  const saved = await getMetaValue<BookmarkRecord[]>('bookmarked_words');
+  return Array.isArray(saved) ? saved : [];
+}
+
+export async function saveBookmarks(items: BookmarkRecord[]): Promise<void> {
+  await setMetaValue('bookmarked_words', items);
+}
+
+export async function toggleBookmark(entryId: number): Promise<BookmarkRecord[]> {
+  const current = await getAllBookmarks();
+  const exists = current.some((item) => item.entryId === entryId);
+  const next = exists
+    ? current.filter((item) => item.entryId !== entryId)
+    : [{ entryId, savedAt: new Date().toISOString() }, ...current];
+  await saveBookmarks(next);
+  return next;
+}
+
+export async function getRecentSearches(): Promise<string[]> {
+  const saved = await getMetaValue<string[]>('recent_searches');
+  return Array.isArray(saved) ? saved : [];
+}
+
+export async function saveRecentSearches(queries: string[]): Promise<void> {
+  await setMetaValue('recent_searches', queries);
+}
+
+export async function recordRecentSearch(
+  query: string,
+  maxItems = 8
+): Promise<string[]> {
+  const trimmed = query.trim();
+  const current = await getRecentSearches();
+  if (trimmed.length < 2) {
+    return current;
+  }
+  const lower = trimmed.toLowerCase();
+  const deduped = current.filter((q) => q.trim().toLowerCase() !== lower);
+  const next = [trimmed, ...deduped].slice(0, maxItems);
+  await saveRecentSearches(next);
+  return next;
 }
 
 export interface HubBackupPayload {

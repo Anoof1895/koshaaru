@@ -11,6 +11,9 @@ import {
   Sparkles,
   Dices,
   Share2,
+  Star,
+  Copy,
+  Check,
 } from 'lucide-react';
 import type { EntryDetailPayload } from '../hooks/useDictionary.ts';
 import { useOverlayDialog } from '../hooks/useOverlayDialog.ts';
@@ -35,12 +38,14 @@ interface Props {
   showEnglish: boolean;
   knownIds: Set<number>;
   srsIds: Set<number>;
+  bookmarkSet?: Set<number>;
   onClose: () => void;
   onJumpToIndex: (index: number) => void;
   onInspectId: (id: number) => void;
   onInspectHeadword: (headword: string) => void;
   onAddToSrs: (id: number) => void;
   onToggleKnown: (id: number) => void;
+  onToggleBookmark?: (id: number) => void;
   onToggleEnglish: (enabled: boolean) => void;
   onNextRandom: () => void;
   onShareEntry: (entry: DictionaryEntry) => void;
@@ -58,12 +63,14 @@ export function WordInspectorDrawer({
   showEnglish,
   knownIds,
   srsIds,
+  bookmarkSet,
   onClose,
   onJumpToIndex,
   onInspectId,
   onInspectHeadword,
   onAddToSrs,
   onToggleKnown,
+  onToggleBookmark,
   onToggleEnglish,
   onNextRandom,
   onShareEntry,
@@ -71,10 +78,17 @@ export function WordInspectorDrawer({
 }: Props) {
   const drawerRef = useRef<HTMLElement>(null);
   const [trailLabels, setTrailLabels] = useState<Record<number, string>>({});
+  const [copied, setCopied] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
 
   useOverlayDialog(open, onClose, drawerRef);
 
   useEffect(() => {
+    setCopied(false);
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = null;
+    }
     if (detail?.entry) {
       setTrailLabels((prev) => ({
         ...prev,
@@ -83,12 +97,42 @@ export function WordInspectorDrawer({
     }
   }, [detail]);
 
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
   if (!open) return null;
 
   const entry = detail?.entry;
   const isKnown = entry ? knownIds.has(entry.id) : false;
   const inSrs = entry ? srsIds.has(entry.id) : false;
+  const isBookmarked = entry ? Boolean(bookmarkSet?.has(entry.id)) : false;
   const textDir = getUiDirection(lang);
+
+  const handleCopySummary = async () => {
+    if (!entry) return;
+    const parts: string[] = [entry.headword];
+    if (entry.romanized) parts[0] = `${entry.headword} (/${entry.romanized}/)`;
+    if (entry.enGloss) parts.push(`EN: ${entry.enGloss}`);
+    if (entry.senses[0]) parts.push(entry.senses[0]);
+    try {
+      await navigator.clipboard.writeText(parts.join('\n'));
+      setCopied(true);
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = window.setTimeout(() => {
+        setCopied(false);
+        copyTimerRef.current = null;
+      }, 1800);
+    } catch {
+      // Ignore clipboard failures
+    }
+  };
 
   return (
     <div
@@ -230,6 +274,54 @@ export function WordInspectorDrawer({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2" dir="ltr">
+                    {onToggleBookmark && (
+                      <button
+                        type="button"
+                        aria-pressed={isBookmarked}
+                        onClick={() => onToggleBookmark(entry.id)}
+                        className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+                          isBookmarked
+                            ? 'border-amber-400/70 bg-amber-500/12 text-amber-700 hover:bg-amber-500/20 dark:border-amber-400/50 dark:bg-amber-400/15 dark:text-amber-300'
+                            : 'border-[#E4DCCE] bg-[#FAF7F2] text-[#52636A] hover:border-amber-400 hover:text-amber-700 dark:border-[#213840] dark:bg-[#182C33] dark:text-[#9BB0B8] dark:hover:border-amber-400 dark:hover:text-amber-300'
+                        }`}
+                      >
+                        <Star
+                          className={`h-3.5 w-3.5 ${
+                            isBookmarked
+                              ? 'fill-amber-500 text-amber-500 dark:fill-amber-400 dark:text-amber-400'
+                              : ''
+                          }`}
+                        />
+                        <span dir={textDir}>
+                          {isBookmarked
+                            ? t('ރައްކާކުރެވިފައި', 'Saved', lang)
+                            : t('ބުކްމާކް', 'Bookmark', lang)}
+                        </span>
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => void handleCopySummary()}
+                      title={t('ބަހުގެ މާނަ ކޮޕީކުރޭ', 'Copy word summary', lang)}
+                      className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+                        copied
+                          ? 'border-emerald-500/40 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+                          : 'border-[#E4DCCE] bg-[#FAF7F2] text-[#52636A] hover:border-[#0D6E6E] hover:text-[#0D6E6E] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#9BB0B8] dark:hover:border-[#2DD4BF] dark:hover:text-[#2DD4BF]'
+                      }`}
+                    >
+                      {copied ? (
+                        <Check className="h-3.5 w-3.5" />
+                      ) : (
+                        <Copy className="h-3.5 w-3.5" />
+                      )}
+                      <span dir={textDir}>
+                        {copied
+                          ? t('ކޮޕީވެއްޖެ', 'Copied', lang)
+                          : t('ކޮޕީ', 'Copy', lang)}
+                      </span>
+                    </button>
+
                     <button
                       type="button"
                       onClick={() => onAddToSrs(entry.id)}

@@ -1,5 +1,12 @@
 import { fetchCorpusAssetJson } from '../lib/corpusCache.ts';
+import { analyzeDhivehiPassage } from '../lib/dhivehiMorph.ts';
 import { hydrateEntry, type CompactEntry } from '../lib/hydrate.ts';
+import {
+  buildPathfinderGraph,
+  generatePathfinderPuzzle,
+  getPathfinderStepInfo,
+  type PathfinderGraph,
+} from '../lib/pathfinder.ts';
 import {
   buildSearchIndex,
   executeSearch,
@@ -28,6 +35,7 @@ let corpusKey = '';
 
 const headwordToId = new Map<string, number>();
 let searchIndex: SearchIndex | null = null;
+let pathfinderGraph: PathfinderGraph | null = null;
 let wordle4ValidSet = new Set<number>();
 let initPromise: Promise<void> | null = null;
 let initialized = false;
@@ -37,6 +45,14 @@ function getSearchIndex(): SearchIndex {
     searchIndex = buildSearchIndex(entries);
   }
   return searchIndex;
+}
+
+async function getPathfinderGraph(): Promise<PathfinderGraph> {
+  if (!pathfinderGraph) {
+    const loadedLinks = await ensureLinksLoaded();
+    pathfinderGraph = buildPathfinderGraph(entries, loadedLinks);
+  }
+  return pathfinderGraph;
 }
 
 async function ensureLinksLoaded(): Promise<number[][]> {
@@ -227,6 +243,35 @@ self.onmessage = async (ev: MessageEvent) => {
           Number(payload?.limit ?? 8)
         );
         break;
+      case 'analyzePassage':
+        result = analyzeDhivehiPassage(
+          String(payload?.text ?? ''),
+          headwordToId,
+          entries
+        );
+        break;
+      case 'getPathfinderPuzzle': {
+        const graph = await getPathfinderGraph();
+        const dateKey = String(payload?.dateKey ?? '');
+        const practice = Boolean(payload?.practice);
+        const seed =
+          typeof payload?.seed === 'number' ? payload.seed : undefined;
+        const seedKey = practice
+          ? `${dateKey}:practice:${seed ?? Date.now()}`
+          : dateKey;
+        result = generatePathfinderPuzzle(graph, entries, seedKey, practice);
+        break;
+      }
+      case 'getPathfinderStep': {
+        const graph = await getPathfinderGraph();
+        result = getPathfinderStepInfo(
+          graph,
+          entries,
+          Number(payload?.currentId),
+          Number(payload?.targetId)
+        );
+        break;
+      }
       default:
         throw new Error(`Unknown worker action: ${action}`);
     }

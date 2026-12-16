@@ -11,13 +11,14 @@ describe('URL query-param state sync (urlState)', () => {
     window.history.replaceState(null, '', '/app/index.html');
   });
 
-  it('parses tab, word, q, cat, and game params with smart defaults and validation', () => {
+  it('parses tab, word, q, cat, game, and mode params with smart defaults and validation', () => {
     expect(parseUrlState('')).toEqual({
       tab: 'daily',
       word: null,
       q: '',
       cat: '',
       game: 'wordle',
+      mode: 'search',
     });
 
     expect(parseUrlState('?word=42')).toEqual({
@@ -26,6 +27,7 @@ describe('URL query-param state sync (urlState)', () => {
       q: '',
       cat: '',
       game: 'wordle',
+      mode: 'search',
     });
 
     // Infers dictionary tab when q or cat is provided without tab
@@ -35,24 +37,55 @@ describe('URL query-param state sync (urlState)', () => {
       q: 'loabi',
       cat: 'people_emotions',
       game: 'wordle',
+      mode: 'search',
     });
 
-    // Infers games tab when game=clue is provided
+    // Infers dictionary tab when mode=reader is provided without tab
+    expect(parseUrlState('?mode=reader')).toEqual({
+      tab: 'dictionary',
+      word: null,
+      q: '',
+      cat: '',
+      game: 'wordle',
+      mode: 'reader',
+    });
+
+    // Infers games tab when game=clue, quiz, or pathfinder is provided
     expect(parseUrlState('?game=clue')).toEqual({
       tab: 'games',
       word: null,
       q: '',
       cat: '',
       game: 'clue',
+      mode: 'search',
     });
 
-    // Rejects invalid category, tab, and non-numeric word
-    expect(parseUrlState('?tab=bogus&word=abc&cat=invalid')).toEqual({
+    expect(parseUrlState('?game=quiz')).toEqual({
+      tab: 'games',
+      word: null,
+      q: '',
+      cat: '',
+      game: 'quiz',
+      mode: 'search',
+    });
+
+    expect(parseUrlState('?game=pathfinder')).toEqual({
+      tab: 'games',
+      word: null,
+      q: '',
+      cat: '',
+      game: 'pathfinder',
+      mode: 'search',
+    });
+
+    // Rejects invalid category, tab, mode, and non-numeric word
+    expect(parseUrlState('?tab=bogus&word=abc&cat=invalid&mode=bogus')).toEqual({
       tab: 'daily',
       word: null,
       q: '',
       cat: '',
       game: 'wordle',
+      mode: 'search',
     });
   });
 
@@ -64,6 +97,7 @@ describe('URL query-param state sync (urlState)', () => {
         q: '',
         cat: '',
         game: 'wordle',
+        mode: 'search',
       })
     ).toBe('');
 
@@ -74,8 +108,20 @@ describe('URL query-param state sync (urlState)', () => {
         q: 'loabi',
         cat: 'maritime',
         game: 'wordle',
+        mode: 'search',
       })
     ).toBe('?tab=dictionary&word=123&q=loabi&cat=maritime');
+
+    expect(
+      buildUrlSearch({
+        tab: 'dictionary',
+        word: null,
+        q: '',
+        cat: '',
+        game: 'wordle',
+        mode: 'reader',
+      })
+    ).toBe('?tab=dictionary&mode=reader');
 
     expect(
       buildUrlSearch({
@@ -84,8 +130,20 @@ describe('URL query-param state sync (urlState)', () => {
         q: 'ignored-on-games',
         cat: 'maritime',
         game: 'clue',
+        mode: 'reader',
       })
     ).toBe('?tab=games&game=clue');
+
+    expect(
+      buildUrlSearch({
+        tab: 'games',
+        word: null,
+        q: '',
+        cat: '',
+        game: 'pathfinder',
+        mode: 'search',
+      })
+    ).toBe('?tab=games&game=pathfinder');
   });
 
   it('uses pushState vs replaceState while keeping pathname unchanged and skipping no-ops', () => {
@@ -93,7 +151,7 @@ describe('URL query-param state sync (urlState)', () => {
     const replaceSpy = vi.spyOn(window.history, 'replaceState');
 
     syncBrowserUrl(
-      { tab: 'dictionary', word: 99, q: 'mas', cat: 'marine', game: 'wordle' },
+      { tab: 'dictionary', word: 99, q: 'mas', cat: 'marine', game: 'wordle', mode: 'search' },
       'push'
     );
     expect(pushSpy).toHaveBeenCalledTimes(1);
@@ -102,14 +160,14 @@ describe('URL query-param state sync (urlState)', () => {
 
     // No-op when search is identical
     syncBrowserUrl(
-      { tab: 'dictionary', word: 99, q: 'mas', cat: 'marine', game: 'wordle' },
+      { tab: 'dictionary', word: 99, q: 'mas', cat: 'marine', game: 'wordle', mode: 'search' },
       'push'
     );
     expect(pushSpy).toHaveBeenCalledTimes(1);
 
     // Filter edit uses replaceState
     syncBrowserUrl(
-      { tab: 'dictionary', word: 99, q: 'mas', cat: '', game: 'wordle' },
+      { tab: 'dictionary', word: 99, q: 'mas', cat: '', game: 'wordle', mode: 'search' },
       'replace'
     );
     expect(replaceSpy).toHaveBeenCalledTimes(1);

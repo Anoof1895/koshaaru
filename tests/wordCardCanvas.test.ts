@@ -26,7 +26,7 @@ describe('Shareable Word Card Canvas layout helpers', () => {
       g: 2,
       s: ['ކުލުނު.'],
     });
-    expect(buildWordCardFilename(entry)).toBe('dhivehi-word-loabi.png');
+    expect(buildWordCardFilename(entry)).toBe('koshaaru-word-loabi.png');
   });
 
   it('wraps multi-word text within maxWidth and truncates overflow with ellipsis at maxLines', () => {

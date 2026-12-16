@@ -397,7 +397,7 @@ export function ClueGame({
             <span>{t('އިތުރު މާނައެއް (ހިންޓް) ދައްކާ', 'Reveal another clue', lang)}</span>
             <kbd
               dir="ltr"
-              className="rounded border border-[#E4DCCE] bg-[#FAF7F2] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#52636A] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#9BB0B8]"
+              className="hidden sm:inline-flex rounded border border-[#E4DCCE] bg-[#FAF7F2] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#52636A] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#9BB0B8]"
             >
               H
             </kbd>
@@ -458,7 +458,7 @@ export function ClueGame({
                         </div>
                         <kbd
                           dir="ltr"
-                          className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md border border-[#E4DCCE] bg-white/90 font-mono text-[11px] font-semibold text-[#52636A] dark:border-[#213840] dark:bg-[#0F1E24] dark:text-[#9BB0B8]"
+                          className="hidden sm:inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md border border-[#E4DCCE] bg-white/90 font-mono text-[11px] font-semibold text-[#52636A] dark:border-[#213840] dark:bg-[#0F1E24] dark:text-[#9BB0B8]"
                         >
                           {idx + 1}
                         </kbd>
@@ -469,7 +469,7 @@ export function ClueGame({
               </div>
               <p
                 dir={textDir}
-                className="text-center text-[11px] font-medium text-[#52636A] dark:text-[#9BB0B8]"
+                className="hidden sm:block text-center text-[11px] font-medium text-[#52636A] dark:text-[#9BB0B8]"
               >
                 {t(
                   'ކީބޯޑު: 1–4 ޖަވާބު ނެގުމަށް · H އިތުރު ހިންޓެއް',
@@ -626,7 +626,7 @@ export function ClueGame({
               </span>
               <kbd
                 dir="ltr"
-                className="rounded bg-black/15 px-1.5 py-0.5 font-mono text-[10px]"
+                className="hidden sm:inline-flex rounded bg-black/15 px-1.5 py-0.5 font-mono text-[10px]"
               >
                 Enter
               </kbd>
@@ -659,7 +659,7 @@ export function ClueGame({
           </div>
           <p
             dir={textDir}
-            className="mt-2 text-[11px] font-medium text-[#52636A] dark:text-[#9BB0B8]"
+            className="hidden sm:block mt-2 text-[11px] font-medium text-[#52636A] dark:text-[#9BB0B8]"
           >
             {t(
               'ދެން އޮތް ރައުންޑަށް ދިއުމަށް Enter ނުވަތަ Space ފިތާލާ',

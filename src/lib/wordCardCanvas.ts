@@ -31,7 +31,7 @@ export function buildWordCardFilename(entry: DictionaryEntry): string {
     .replace(/^-+|-+$/g, '')
     .slice(0, 36);
   const suffix = romSlug || `id-${entry.id}`;
-  return `dhivehi-word-${suffix}.png`;
+  return `koshaaru-word-${suffix}.png`;
 }
 
 /**

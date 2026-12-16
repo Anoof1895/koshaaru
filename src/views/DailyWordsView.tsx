@@ -11,6 +11,7 @@ import {
   ChevronDown,
   ChevronUp,
   HelpCircle,
+  Star,
 } from 'lucide-react';
 import type {
   CategoryTag,
@@ -56,6 +57,8 @@ interface Props {
   onInspectHeadword: (hw: string) => void;
   onShareEntry: (entry: DictionaryEntry) => void;
   onSelectCategory?: (category: CategoryTag) => void;
+  bookmarkSet?: Set<number>;
+  onToggleBookmark?: (entryId: number) => void;
 }
 
 export function DailyWordsView({
@@ -75,6 +78,8 @@ export function DailyWordsView({
   onInspectHeadword,
   onShareEntry,
   onSelectCategory,
+  bookmarkSet,
+  onToggleBookmark,
 }: Props) {
   const lang = settings.uiLanguage;
   const textDir = getUiDirection(lang);
@@ -349,16 +354,16 @@ export function DailyWordsView({
           <div className="flex shrink-0 items-center gap-3" dir="ltr">
             <div className="flex items-center gap-2 rounded-2xl border border-[#E4DCCE] bg-[#FAF7F2] px-3.5 py-2 dark:border-[#213840] dark:bg-[#182C33]">
               <Flame className="h-5 w-5 text-[#D95D39] dark:text-[#FB923C]" />
-              <div>
+              <div className="space-y-0.5">
                 <div
                   dir={textDir}
-                  className="text-[11px] text-[#52636A] dark:text-[#9BB0B8]"
+                  className="text-[11px] leading-[1.75] text-[#52636A] dark:text-[#9BB0B8]"
                 >
                   {t('ސްޓްރީކް', 'Streak', lang)}
                 </div>
                 <div
                   dir={textDir}
-                  className="text-sm font-bold text-[#142126] dark:text-[#F1F5F9]"
+                  className="text-sm font-bold leading-[1.75] text-[#142126] dark:text-[#F1F5F9]"
                 >
                   {lang === 'en' ? formatCount(streak, 'day') : `${streak} ދުވަސް`}
                 </div>
@@ -488,6 +493,7 @@ export function DailyWordsView({
         <div className="space-y-4">
           {dailyEntries.map((entry, idx) => {
             const isCompleted = completedSet.has(entry.id);
+            const isBookmarked = Boolean(bookmarkSet?.has(entry.id));
             const famMembers = entry.familyIds
               .map((id) => familyLookup[id])
               .filter((x): x is DictionaryEntry => Boolean(x))
@@ -536,6 +542,42 @@ export function DailyWordsView({
 
                   {/* Quick Actions */}
                   <div className="flex flex-wrap items-center gap-2" dir="ltr">
+                    {onToggleBookmark && (
+                      <button
+                        type="button"
+                        aria-pressed={isBookmarked}
+                        aria-label={
+                          isBookmarked
+                            ? t('ބުކްމާކުން ނަގާ', 'Remove bookmark', lang)
+                            : t('ބުކްމާކް ކުރޭ', 'Bookmark word', lang)
+                        }
+                        title={
+                          isBookmarked
+                            ? t('ބުކްމާކުން ނަގާ', 'Remove bookmark', lang)
+                            : t('ބުކްމާކް ކުރޭ', 'Bookmark word', lang)
+                        }
+                        onClick={() => onToggleBookmark(entry.id)}
+                        className={`inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                          isBookmarked
+                            ? 'border-amber-400/70 bg-amber-500/12 text-amber-700 hover:bg-amber-500/20 dark:border-amber-400/50 dark:bg-amber-400/15 dark:text-amber-300'
+                            : 'border-[#E4DCCE] bg-[#FAF7F2] text-[#52636A] hover:border-amber-400 hover:text-amber-700 dark:border-[#213840] dark:bg-[#182C33] dark:text-[#9BB0B8] dark:hover:border-amber-400 dark:hover:text-amber-300'
+                        }`}
+                      >
+                        <Star
+                          className={`h-3.5 w-3.5 shrink-0 ${
+                            isBookmarked
+                              ? 'fill-amber-500 text-amber-500 dark:fill-amber-400 dark:text-amber-400'
+                              : ''
+                          }`}
+                        />
+                        <span dir={textDir}>
+                          {isBookmarked
+                            ? t('ރައްކާކުރެވިފައި', 'Saved', lang)
+                            : t('ރައްކާކުރޭ', 'Save', lang)}
+                        </span>
+                      </button>
+                    )}
+
                     <button
                       type="button"
                       onClick={() => onShareEntry(entry)}

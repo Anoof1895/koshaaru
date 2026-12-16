@@ -101,6 +101,7 @@ export interface PipelineReport {
 }
 
 export type SearchMatchMode = 'any' | 'prefix' | 'suffix';
+export type DictionarySortMode = 'popular' | 'alpha' | 'random';
 
 export interface SearchFilters {
   query: string;
@@ -112,6 +113,8 @@ export interface SearchFilters {
   hasFamily: boolean;
   hasSynonyms: boolean;
   searchInDefinitions: boolean;
+  sortBy?: DictionarySortMode;
+  onlyIds?: number[];
   randomOrder?: boolean;
   randomSeed?: number;
 }
