@@ -105,7 +105,7 @@ export const DictionaryResultCard = memo(function DictionaryResultCard({
               onClick={() => onToggleBookmark(entry.id)}
               className={`inline-flex cursor-pointer items-center justify-center rounded-lg border px-2 py-1 text-[11px] font-semibold transition ${
                 isBookmarked
-                  ? 'border-amber-400/70 bg-amber-500/12 text-amber-700 hover:bg-amber-500/20 dark:border-amber-400/50 dark:bg-amber-400/15 dark:text-amber-300'
+                  ? 'border-amber-400/70 bg-amber-500/12 text-amber-700 hover:bg-amber-500/20 dark:border-amber-400/50 dark:bg-amber-400/15 dark:text-amber-300 dark:hover:bg-amber-400/25'
                   : 'border-[#E4DCCE] bg-[#FAF7F2] text-[#52636A] hover:border-amber-400 hover:text-amber-700 dark:border-[#213840] dark:bg-[#182C33] dark:text-[#9BB0B8] dark:hover:border-amber-400 dark:hover:text-amber-300'
               }`}
             >

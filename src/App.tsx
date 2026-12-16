@@ -1063,7 +1063,7 @@ export function App() {
                 })
               }
               aria-label="Switch UI language"
-              className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-xl border border-[#E4DCCE] bg-white px-2 py-1.5 text-xs font-semibold text-[#142126] transition hover:bg-[#F2ECE1] sm:hidden dark:border-[#213840] dark:bg-[#132329] dark:text-[#F1F5F9]"
+              className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-xl border border-[#E4DCCE] bg-white px-2 py-1.5 text-xs font-semibold text-[#142126] transition hover:bg-[#F2ECE1] sm:hidden dark:border-[#213840] dark:bg-[#132329] dark:text-[#F1F5F9] dark:hover:bg-[#182C33]"
             >
               <Languages className="h-3.5 w-3.5 shrink-0 text-[#0D6E6E] dark:text-[#2DD4BF]" />
               <span className="leading-[1.7]">{activeLangOption.shortLabel}</span>
@@ -1078,7 +1078,7 @@ export function App() {
                 })
               }
               aria-label="Toggle theme"
-              className="cursor-pointer rounded-xl border border-[#E4DCCE] bg-white p-1.5 sm:p-2 text-[#142126] transition hover:bg-[#F2ECE1] dark:border-[#213840] dark:bg-[#132329] dark:text-[#F1F5F9]"
+              className="cursor-pointer rounded-xl border border-[#E4DCCE] bg-white p-1.5 sm:p-2 text-[#142126] transition hover:bg-[#F2ECE1] dark:border-[#213840] dark:bg-[#132329] dark:text-[#F1F5F9] dark:hover:bg-[#182C33]"
             >
               {settings.theme === 'light' ? (
                 <Moon className="h-4 w-4" />
@@ -1091,7 +1091,7 @@ export function App() {
               type="button"
               onClick={() => setSettingsOpen(true)}
               aria-label="Settings and backup"
-              className="cursor-pointer rounded-xl border border-[#E4DCCE] bg-white p-1.5 sm:p-2 text-[#142126] transition hover:bg-[#F2ECE1] dark:border-[#213840] dark:bg-[#132329] dark:text-[#F1F5F9]"
+              className="cursor-pointer rounded-xl border border-[#E4DCCE] bg-white p-1.5 sm:p-2 text-[#142126] transition hover:bg-[#F2ECE1] dark:border-[#213840] dark:bg-[#132329] dark:text-[#F1F5F9] dark:hover:bg-[#182C33]"
             >
               <Settings className="h-4 w-4" />
             </button>
@@ -1158,7 +1158,7 @@ export function App() {
                 <button
                   type="button"
                   onClick={() => void applyDownloadedOtaBundle(pendingOtaUpdate.bundleId)}
-                  className="inline-flex cursor-pointer items-center gap-1 rounded-xl bg-[#0D6E6E] px-2.5 py-1 text-xs font-semibold text-white transition hover:bg-[#095555] dark:bg-[#2DD4BF] dark:text-[#0B161A]"
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-xl bg-[#0D6E6E] px-2.5 py-1 text-xs font-semibold text-white transition hover:bg-[#095555] dark:bg-[#2DD4BF] dark:text-[#0B161A] dark:hover:bg-[#14B8A6]"
                 >
                   <RefreshCw className="h-3.5 w-3.5" />
                   <span dir={textDir}>
@@ -1169,7 +1169,7 @@ export function App() {
                   type="button"
                   onClick={() => setOtaBannerDismissed(true)}
                   aria-label="Dismiss update banner"
-                  className="cursor-pointer rounded-lg p-1 text-[#52636A] hover:bg-black/5 dark:text-[#9BB0B8]"
+                  className="cursor-pointer rounded-lg p-1 text-[#52636A] hover:bg-black/5 dark:text-[#9BB0B8] dark:hover:bg-white/10"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>

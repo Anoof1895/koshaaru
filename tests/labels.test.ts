@@ -3,6 +3,7 @@ import {
   CATEGORY_KEYS,
   CATEGORY_META,
   DIALECT_LABELS,
+  SORT_MODE_LABELS,
   WORDCLASS_LABELS,
   categoryToDeckKey,
   deckKeyToCategory,
@@ -65,5 +66,16 @@ describe('UI language modes, directionality, pluralization, and category labels'
     expect(formatInterval(now, oneDay, 'en')).toBe('1 day');
     expect(formatInterval(now, fourDays, 'en')).toBe('4 days');
     expect(formatInterval(now, oneDay, 'dv')).toBe('1 ދުވަސް');
+  });
+
+  it('uses A–Z (EN) and ހ–ޗ (DV) sort labels without blank ޱ glyph', () => {
+    expect(formatBiLabel(SORT_MODE_LABELS.popular, 'en')).toBe('Popular');
+    expect(formatBiLabel(SORT_MODE_LABELS.alpha, 'en')).toBe('A–Z');
+    expect(formatBiLabel(SORT_MODE_LABELS.alpha, 'dv')).toBe('ހ–ޗ');
+    expect(formatBiLabel(SORT_MODE_LABELS.random, 'en')).toBe('Random');
+    for (const label of Object.values(SORT_MODE_LABELS)) {
+      expect(label.en).not.toContain('ޱ');
+      expect(label.dv).not.toContain('ޱ');
+    }
   });
 });

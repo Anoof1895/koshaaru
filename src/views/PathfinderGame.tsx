@@ -821,7 +821,7 @@ export function PathfinderGame({
                           type="button"
                           onClick={() => setNeighborFilter('')}
                           aria-label="Clear filter"
-                          className="cursor-pointer rounded p-0.5 text-[#52636A] hover:bg-[#E4DCCE]/60 dark:text-[#9BB0B8]"
+                          className="cursor-pointer rounded p-0.5 text-[#52636A] hover:bg-[#E4DCCE]/60 dark:text-[#9BB0B8] dark:hover:bg-[#213840]"
                         >
                           <X className="h-3 w-3" />
                         </button>
@@ -855,8 +855,8 @@ export function PathfinderGame({
                           onClick={() => handleNeighborClick(neighbor)}
                           className={`group flex min-w-0 cursor-pointer flex-col justify-between rounded-2xl border p-2.5 sm:p-3 text-start transition ${
                             alreadyVisited
-                              ? 'border-[#E4DCCE]/80 bg-[#F2ECE1]/70 opacity-75 hover:border-[#0D6E6E] hover:opacity-100 dark:border-[#213840] dark:bg-[#182C33]/60 dark:hover:border-[#2DD4BF]'
-                              : 'border-[#E4DCCE] bg-[#FAF7F2] hover:border-[#0D6E6E] hover:bg-white hover:shadow-xs dark:border-[#213840] dark:bg-[#182C33] dark:hover:border-[#2DD4BF] dark:hover:bg-[#132329]'
+                              ? 'border-[#E4DCCE]/80 bg-[#F2ECE1]/70 opacity-75 hover:border-[#0D6E6E] hover:opacity-100 dark:border-[#213840] dark:bg-[#182C33]/60 dark:hover:border-[#2DD4BF] dark:hover:bg-[#1E3640]'
+                              : 'border-[#E4DCCE] bg-[#FAF7F2] hover:border-[#0D6E6E] hover:bg-[var(--bg-surface-hover)] hover:shadow-xs dark:border-[#213840] dark:bg-[#182C33] dark:hover:border-[#2DD4BF] dark:hover:bg-[#1E3640]'
                           }`}
                         >
                           <div className="min-w-0">
@@ -1034,7 +1034,7 @@ export function PathfinderGame({
                           <button
                             type="button"
                             onClick={() => onInspectId(id)}
-                            className="thaana-pill inline-flex cursor-pointer flex-col items-start rounded-xl border border-[#0D6E6E]/30 bg-[#0D6E6E]/6 px-2.5 text-xs font-bold text-[#0D6E6E] transition hover:border-[#0D6E6E] hover:bg-[#0D6E6E]/12 dark:border-[#2DD4BF]/30 dark:bg-[#2DD4BF]/10 dark:text-[#2DD4BF] dark:hover:border-[#2DD4BF]"
+                            className="thaana-pill inline-flex cursor-pointer flex-col items-start rounded-xl border border-[#0D6E6E]/30 bg-[#0D6E6E]/6 px-2.5 text-xs font-bold text-[#0D6E6E] transition hover:border-[#0D6E6E] hover:bg-[#0D6E6E]/12 dark:border-[#2DD4BF]/30 dark:bg-[#2DD4BF]/10 dark:text-[#2DD4BF] dark:hover:border-[#2DD4BF] dark:hover:bg-[#2DD4BF]/20"
                           >
                             <span dir="rtl">{e?.headword ?? `#${id}`}</span>
                             {settings.showEnglish && e?.enGloss && (

@@ -41,10 +41,10 @@ interface Props {
 const KNOWN_PAGE_SIZE = 60;
 
 const GRADE_STYLES: Record<number, string> = {
-  1: 'border-rose-300 bg-rose-50 text-rose-800 hover:bg-rose-100 dark:border-rose-500/35 dark:bg-rose-950/30 dark:text-rose-300',
-  2: 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 dark:border-amber-500/35 dark:bg-amber-950/30 dark:text-amber-300',
-  3: 'border-[#0D6E6E]/40 bg-[#0D6E6E]/10 text-[#0D6E6E] hover:bg-[#0D6E6E]/20 dark:border-[#2DD4BF]/40 dark:bg-[#2DD4BF]/15 dark:text-[#2DD4BF]',
-  4: 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 dark:border-emerald-500/35 dark:bg-emerald-950/30 dark:text-emerald-300',
+  1: 'border-rose-300 bg-rose-50 text-rose-800 hover:bg-rose-100 dark:border-rose-500/35 dark:bg-rose-950/30 dark:text-rose-300 dark:hover:bg-rose-950/60',
+  2: 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 dark:border-amber-500/35 dark:bg-amber-950/30 dark:text-amber-300 dark:hover:bg-amber-950/60',
+  3: 'border-[#0D6E6E]/40 bg-[#0D6E6E]/10 text-[#0D6E6E] hover:bg-[#0D6E6E]/20 dark:border-[#2DD4BF]/40 dark:bg-[#2DD4BF]/15 dark:text-[#2DD4BF] dark:hover:bg-[#2DD4BF]/25',
+  4: 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 dark:border-emerald-500/35 dark:bg-emerald-950/30 dark:text-emerald-300 dark:hover:bg-emerald-950/60',
 };
 
 export function ReviewView({
@@ -285,7 +285,7 @@ export function ReviewView({
               <button
                 type="button"
                 onClick={onNavigateDaily}
-                className="mt-4 inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#0D6E6E] px-4 py-2 text-xs font-semibold text-white hover:bg-[#095555] dark:bg-[#2DD4BF] dark:text-[#0B161A]"
+                className="mt-4 inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#0D6E6E] px-4 py-2 text-xs font-semibold text-white hover:bg-[#095555] dark:bg-[#2DD4BF] dark:text-[#0B161A] dark:hover:bg-[#14B8A6]"
               >
                 <Sparkles className="h-4 w-4" />
                 <span>{t('ދުވަހުގެ ބަސްތަކަށް ދޭ', 'Go to Daily Words', lang)}</span>
@@ -336,7 +336,7 @@ export function ReviewView({
                       void triggerHaptic('light');
                       setRevealed(true);
                     }}
-                    className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-2xl bg-[#0D6E6E] px-6 py-2.5 text-sm font-bold text-white transition hover:bg-[#095555] dark:bg-[#2DD4BF] dark:text-[#0B161A]"
+                    className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-2xl bg-[#0D6E6E] px-6 py-2.5 text-sm font-bold text-white transition hover:bg-[#095555] dark:bg-[#2DD4BF] dark:text-[#0B161A] dark:hover:bg-[#14B8A6]"
                   >
                     <Eye className="h-4 w-4" />
                     <span dir={textDir}>{t('މާނަ ދައްކާ', 'Reveal Meaning', lang)}</span>
@@ -469,7 +469,7 @@ export function ReviewView({
                     type="button"
                     onClick={() => onRemoveSrsCard(c.entryId)}
                     aria-label="Remove card"
-                    className="cursor-pointer rounded-xl p-2 text-[#52636A] hover:bg-rose-50 hover:text-rose-600 dark:text-[#9BB0B8] dark:hover:bg-rose-950/30"
+                    className="cursor-pointer rounded-xl p-2 text-[#52636A] hover:bg-rose-50 hover:text-rose-600 dark:text-[#9BB0B8] dark:hover:bg-rose-950/40 dark:hover:text-rose-400"
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>
@@ -515,7 +515,7 @@ export function ReviewView({
                       <button
                         type="button"
                         onClick={() => onUnmarkKnown(id)}
-                        className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-xl border border-[#E4DCCE] px-2.5 py-1 text-xs text-[#52636A] hover:border-[#0D6E6E] hover:text-[#0D6E6E] dark:border-[#213840] dark:text-[#9BB0B8]"
+                        className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-xl border border-[#E4DCCE] px-2.5 py-1 text-xs text-[#52636A] hover:border-[#0D6E6E] hover:text-[#0D6E6E] dark:border-[#213840] dark:text-[#9BB0B8] dark:hover:border-[#2DD4BF] dark:hover:text-[#2DD4BF]"
                       >
                         <RotateCcw className="h-3 w-3" />
                         <span>{t('އަނބުރާ ލާ', 'Restore', lang)}</span>
@@ -530,7 +530,7 @@ export function ReviewView({
                   <button
                     type="button"
                     onClick={() => setKnownLimit((prev) => prev + KNOWN_PAGE_SIZE)}
-                    className="cursor-pointer rounded-2xl border border-[#E4DCCE] bg-white px-5 py-2 text-xs font-semibold text-[#142126] transition hover:border-[#0D6E6E] hover:text-[#0D6E6E] dark:border-[#213840] dark:bg-[#132329] dark:text-[#F1F5F9]"
+                    className="cursor-pointer rounded-2xl border border-[#E4DCCE] bg-white px-5 py-2 text-xs font-semibold text-[#142126] transition hover:border-[#0D6E6E] hover:text-[#0D6E6E] dark:border-[#213840] dark:bg-[#132329] dark:text-[#F1F5F9] dark:hover:border-[#2DD4BF] dark:hover:text-[#2DD4BF]"
                   >
                     {t(
                       `އިތުރު ބަސްތައް (${(knownIds.length - knownLimit).toLocaleString()} ބާކީ)`,
@@ -622,7 +622,7 @@ export function ReviewView({
                             className={`inline-flex cursor-pointer items-center gap-1 rounded-xl px-2.5 py-1 text-[11px] font-semibold transition ${
                               inSrs
                                 ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                                : 'bg-[#0D6E6E] text-white hover:bg-[#095555] dark:bg-[#2DD4BF] dark:text-[#0B161A]'
+                                : 'bg-[#0D6E6E] text-white hover:bg-[#095555] dark:bg-[#2DD4BF] dark:text-[#0B161A] dark:hover:bg-[#14B8A6]'
                             }`}
                           >
                             <BookMarked className="h-3 w-3 shrink-0" />
@@ -655,7 +655,7 @@ export function ReviewView({
                   <button
                     type="button"
                     onClick={() => setSavedLimit((prev) => prev + KNOWN_PAGE_SIZE)}
-                    className="cursor-pointer rounded-2xl border border-[#E4DCCE] bg-white px-5 py-2 text-xs font-semibold text-[#142126] transition hover:border-[#0D6E6E] hover:text-[#0D6E6E] dark:border-[#213840] dark:bg-[#132329] dark:text-[#F1F5F9]"
+                    className="cursor-pointer rounded-2xl border border-[#E4DCCE] bg-white px-5 py-2 text-xs font-semibold text-[#142126] transition hover:border-[#0D6E6E] hover:text-[#0D6E6E] dark:border-[#213840] dark:bg-[#132329] dark:text-[#F1F5F9] dark:hover:border-[#2DD4BF] dark:hover:text-[#2DD4BF]"
                   >
                     {t(
                       `އިތުރު ބަސްތައް (${(bookmarkIds.length - savedLimit).toLocaleString()} ބާކީ)`,

@@ -38,7 +38,10 @@ const KEY_ROWS = [
   THAANA_PRIMARY_CONSONANTS.slice(16, 24),
 ];
 
-const EXTENDED_SET = new Set(THAANA_EXTENDED_CONSONANTS);
+const VISIBLE_EXTENDED_CONSONANTS = THAANA_EXTENDED_CONSONANTS.filter(
+  (ch) => ch !== 'ޱ'
+);
+const EXTENDED_SET = new Set(VISIBLE_EXTENDED_CONSONANTS);
 
 function getKeyColorClass(status?: TileStatus): string {
   switch (status) {
@@ -184,7 +187,7 @@ export const VirtualThaanaKeyboard = memo(function VirtualThaanaKeyboard({
       {/* Extended dotted consonants (optional drawer) */}
       {showExtended && (
         <div className="mt-1 sm:mt-1.5 grid grid-cols-8 gap-1 sm:gap-1.5">
-          {THAANA_EXTENDED_CONSONANTS.map((ch) => {
+          {VISIBLE_EXTENDED_CONSONANTS.map((ch) => {
             const isActive = effectiveActiveKey === ch;
             const isPending = pendingConsonant === ch;
             return (
@@ -218,7 +221,7 @@ export const VirtualThaanaKeyboard = memo(function VirtualThaanaKeyboard({
             type="button"
             onMouseDown={preventMouseFocus}
             onClick={() => setShowExtended((v) => !v)}
-            className={`inline-flex ${controlBtnHeightClass} cursor-pointer items-center gap-1 rounded-xl border bg-white px-2.5 text-xs font-medium text-[#52636A] transition hover:bg-[#F2ECE1] dark:bg-[#182C33] dark:text-[#9BB0B8] ${
+            className={`inline-flex ${controlBtnHeightClass} cursor-pointer items-center gap-1 rounded-xl border bg-white px-2.5 text-xs font-medium text-[#52636A] transition hover:bg-[#F2ECE1] dark:bg-[#182C33] dark:text-[#9BB0B8] dark:hover:bg-[#213840] ${
               extendedPressedWhileCollapsed
                 ? 'scale-95 border-[#0D6E6E] ring-2 ring-[#0D6E6E]/60 dark:border-[#2DD4BF] dark:ring-[#2DD4BF]/60'
                 : 'border-[#E4DCCE] dark:border-[#213840]'
@@ -270,7 +273,7 @@ export const VirtualThaanaKeyboard = memo(function VirtualThaanaKeyboard({
             type="button"
             onMouseDown={preventMouseFocus}
             onClick={onSpace}
-            className="flex h-9 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[#E4DCCE] bg-white px-3 text-xs font-medium text-[#52636A] transition hover:bg-[#F2ECE1] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#9BB0B8]"
+            className="flex h-9 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[#E4DCCE] bg-white px-3 text-xs font-medium text-[#52636A] transition hover:bg-[#F2ECE1] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#9BB0B8] dark:hover:bg-[#213840]"
           >
             <Space className="h-4 w-4" />
             <span>{t('ހުސްތަން', 'Space', lang)}</span>
@@ -284,7 +287,7 @@ export const VirtualThaanaKeyboard = memo(function VirtualThaanaKeyboard({
             onMouseDown={preventMouseFocus}
             onClick={onBackspace}
             aria-label="Backspace"
-            className={`inline-flex ${controlBtnHeightClass} cursor-pointer items-center gap-1 rounded-xl border border-[#E4DCCE] bg-white px-3 text-sm font-medium text-[#142126] transition active:scale-95 hover:bg-[#F2ECE1] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#F1F5F9] ${
+            className={`inline-flex ${controlBtnHeightClass} cursor-pointer items-center gap-1 rounded-xl border border-[#E4DCCE] bg-white px-3 text-sm font-medium text-[#142126] transition active:scale-95 hover:bg-[#F2ECE1] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#F1F5F9] dark:hover:bg-[#213840] ${
               effectiveActiveKey === 'Backspace'
                 ? 'scale-95 ring-2 ring-[#0D6E6E] bg-[#0D6E6E]/10 dark:ring-[#2DD4BF] dark:bg-[#2DD4BF]/20'
                 : ''

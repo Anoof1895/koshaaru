@@ -154,7 +154,7 @@ export function WordInspectorDrawer({
               <button
                 type="button"
                 onClick={() => onJumpToIndex(trail.length - 2)}
-                className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-[#E4DCCE] bg-[#FAF7F2] px-2.5 py-1.5 text-xs font-medium text-[#142126] hover:bg-[#F2ECE1] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#F1F5F9]"
+                className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-[#E4DCCE] bg-[#FAF7F2] px-2.5 py-1.5 text-xs font-medium text-[#142126] hover:bg-[#F2ECE1] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#F1F5F9] dark:hover:bg-[#213840]"
               >
                 {lang === 'en' ? (
                   <ArrowLeft className="h-3.5 w-3.5" />
@@ -177,7 +177,7 @@ export function WordInspectorDrawer({
               onClick={onNextRandom}
               disabled={loading}
               title={t('އެހެން ރެންޑަމް ބަހެއް', 'Next Random Word', lang)}
-              className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-[#D95D39]/40 bg-[#D95D39]/12 px-2.5 py-1 text-xs font-semibold text-[#B84524] transition hover:bg-[#D95D39]/20 disabled:opacity-50 dark:border-[#FB923C]/40 dark:bg-[#FB923C]/15 dark:text-[#FB923C]"
+              className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-[#D95D39]/40 bg-[#D95D39]/12 px-2.5 py-1 text-xs font-semibold text-[#B84524] transition hover:bg-[#D95D39]/20 disabled:opacity-50 dark:border-[#FB923C]/40 dark:bg-[#FB923C]/15 dark:text-[#FB923C] dark:hover:bg-[#FB923C]/25"
             >
               <Dices className="h-3.5 w-3.5" />
               <span className="hidden sm:inline" dir={textDir}>
@@ -222,7 +222,7 @@ export function WordInspectorDrawer({
                     className={`rounded-lg px-2 py-0.5 transition ${
                       isLast
                         ? 'bg-[#0D6E6E] font-semibold text-white dark:bg-[#2DD4BF] dark:text-[#0B161A]'
-                        : 'cursor-pointer text-[#0D6E6E] hover:bg-[#0D6E6E]/10 dark:text-[#2DD4BF]'
+                        : 'cursor-pointer text-[#0D6E6E] hover:bg-[#0D6E6E]/10 dark:text-[#2DD4BF] dark:hover:bg-[#2DD4BF]/15'
                     }`}
                   >
                     {trailLabels[id] ?? `#${id}`}
@@ -281,7 +281,7 @@ export function WordInspectorDrawer({
                         onClick={() => onToggleBookmark(entry.id)}
                         className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
                           isBookmarked
-                            ? 'border-amber-400/70 bg-amber-500/12 text-amber-700 hover:bg-amber-500/20 dark:border-amber-400/50 dark:bg-amber-400/15 dark:text-amber-300'
+                            ? 'border-amber-400/70 bg-amber-500/12 text-amber-700 hover:bg-amber-500/20 dark:border-amber-400/50 dark:bg-amber-400/15 dark:text-amber-300 dark:hover:bg-amber-400/25'
                             : 'border-[#E4DCCE] bg-[#FAF7F2] text-[#52636A] hover:border-amber-400 hover:text-amber-700 dark:border-[#213840] dark:bg-[#182C33] dark:text-[#9BB0B8] dark:hover:border-amber-400 dark:hover:text-amber-300'
                         }`}
                       >
@@ -329,7 +329,7 @@ export function WordInspectorDrawer({
                       className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
                         inSrs
                           ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                          : 'bg-[#0D6E6E] text-white hover:bg-[#095555] dark:bg-[#2DD4BF] dark:text-[#0B161A]'
+                          : 'bg-[#0D6E6E] text-white hover:bg-[#095555] dark:bg-[#2DD4BF] dark:text-[#0B161A] dark:hover:bg-[#14B8A6]'
                       }`}
                     >
                       <BookMarked className="h-3.5 w-3.5" />
@@ -346,7 +346,7 @@ export function WordInspectorDrawer({
                       className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
                         isKnown
                           ? 'border-emerald-500/40 bg-emerald-500/12 text-emerald-800 dark:text-emerald-300'
-                          : 'border-[#E4DCCE] bg-[#FAF7F2] text-[#52636A] hover:bg-[#F2ECE1] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#9BB0B8]'
+                          : 'border-[#E4DCCE] bg-[#FAF7F2] text-[#52636A] hover:bg-[#F2ECE1] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#9BB0B8] dark:hover:bg-[#213840]'
                       }`}
                     >
                       <CheckCircle2 className="h-3.5 w-3.5" />
@@ -421,7 +421,7 @@ export function WordInspectorDrawer({
                         type="button"
                         dir="rtl"
                         onClick={() => onInspectId(b.id)}
-                        className="thaana-pill cursor-pointer rounded-xl border border-[#D95D39]/30 bg-[#D95D39]/8 px-3 py-1 text-sm font-semibold text-[#B84524] transition hover:bg-[#D95D39]/15 dark:border-[#FB923C]/30 dark:text-[#FB923C]"
+                        className="thaana-pill cursor-pointer rounded-xl border border-[#D95D39]/30 bg-[#D95D39]/8 px-3 py-1 text-sm font-semibold text-[#B84524] transition hover:bg-[#D95D39]/15 dark:border-[#FB923C]/30 dark:text-[#FB923C] dark:hover:bg-[#FB923C]/20"
                       >
                         {b.headword}
                       </button>
@@ -593,7 +593,7 @@ export function WordInspectorDrawer({
             type="button"
             onClick={onNextRandom}
             disabled={loading}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#D95D39] px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-[#B84524] disabled:opacity-50 dark:bg-[#FB923C] dark:text-[#0B161A]"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#D95D39] px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-[#B84524] disabled:opacity-50 dark:bg-[#FB923C] dark:text-[#0B161A] dark:hover:bg-[#F97316]"
           >
             <Dices className="h-4 w-4" />
             <span dir={textDir}>

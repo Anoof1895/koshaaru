@@ -415,7 +415,7 @@ export function ClueGame({
             <button
               type="button"
               onClick={() => setShowChoices((v) => !v)}
-              className="inline-flex shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-lg px-2 py-1 text-xs font-semibold text-[#0D6E6E] hover:bg-[#0D6E6E]/8 hover:underline dark:text-[#2DD4BF]"
+              className="inline-flex shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-lg px-2 py-1 text-xs font-semibold text-[#0D6E6E] hover:bg-[#0D6E6E]/8 hover:underline dark:text-[#2DD4BF] dark:hover:bg-[#2DD4BF]/15"
             >
               <HelpCircle className="h-3.5 w-3.5 shrink-0" />
               <span>
@@ -440,7 +440,7 @@ export function ClueGame({
                       className={`cursor-pointer rounded-2xl border p-3.5 text-start transition ${
                         alreadyGuessed
                           ? 'border-rose-300 bg-rose-50/70 text-rose-700 opacity-60 dark:border-rose-500/30 dark:bg-rose-950/30 dark:text-rose-300'
-                          : 'border-[#E4DCCE] bg-[#FAF7F2] hover:border-[#0D6E6E] hover:bg-white dark:border-[#213840] dark:bg-[#182C33] dark:hover:border-[#2DD4BF]'
+                          : 'border-[#E4DCCE] bg-[#FAF7F2] hover:border-[#0D6E6E] hover:bg-[var(--bg-surface-hover)] dark:border-[#213840] dark:bg-[#182C33] dark:hover:border-[#2DD4BF] dark:hover:bg-[#1E3640]'
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2">
@@ -513,7 +513,7 @@ export function ClueGame({
                     type="button"
                     onClick={() => setClueInput('')}
                     aria-label="Clear answer"
-                    className="cursor-pointer rounded-xl p-1.5 text-[#52636A] hover:bg-[#E4DCCE]/50 dark:text-[#9BB0B8]"
+                    className="cursor-pointer rounded-xl p-1.5 text-[#52636A] hover:bg-[#E4DCCE]/50 dark:text-[#9BB0B8] dark:hover:bg-[#213840]"
                   >
                     <X className="h-4 w-4" />
                   </button>

@@ -34,13 +34,17 @@ import {
   CATEGORY_META,
   DIALECT_LABELS,
   REGISTER_LABELS,
+  SORT_MODE_LABELS,
   WORDCLASS_LABELS,
   formatBiLabel,
   formatCount,
   getUiDirection,
   t,
 } from '../lib/labels.ts';
-import { latinToThaanaPhonetic } from '../lib/thaana.ts';
+import {
+  THAANA_PRIMARY_CONSONANTS,
+  latinToThaanaPhonetic,
+} from '../lib/thaana.ts';
 import { CategoryIcon } from '../components/CategoryIcon.tsx';
 import { DictionaryResultCard } from '../components/DictionaryResultCard.tsx';
 import { VirtualThaanaKeyboard } from '../components/VirtualThaanaKeyboard.tsx';
@@ -618,7 +622,7 @@ export function DictionaryView({
                       type="button"
                       onClick={() => setRawInput('')}
                       aria-label="Clear search"
-                      className="cursor-pointer rounded-xl p-1.5 text-[#52636A] hover:bg-[#E4DCCE]/50 dark:text-[#9BB0B8]"
+                      className="cursor-pointer rounded-xl p-1.5 text-[#52636A] hover:bg-[#E4DCCE]/50 dark:text-[#9BB0B8] dark:hover:bg-[#182C33]"
                     >
                       <X className="h-4 w-4" />
                     </button>
@@ -667,7 +671,7 @@ export function DictionaryView({
                           type="button"
                           onClick={() => onRemoveRecentSearch(item)}
                           aria-label={`Remove ${item}`}
-                          className="cursor-pointer px-1.5 py-0.5 text-[#52636A] transition hover:bg-[#E4DCCE]/60 hover:text-rose-600 dark:text-[#9BB0B8] dark:hover:bg-[#213840]"
+                          className="cursor-pointer px-1.5 py-0.5 text-[#52636A] transition hover:bg-[#E4DCCE]/60 hover:text-rose-600 dark:text-[#9BB0B8] dark:hover:bg-[#213840] dark:hover:text-rose-400"
                         >
                           <X className="h-3 w-3" />
                         </button>
@@ -706,7 +710,7 @@ export function DictionaryView({
               <button
                 type="button"
                 onClick={() => setRawInput(phoneticPreview)}
-                className="shrink-0 cursor-pointer rounded-lg bg-[#0D6E6E] px-2.5 py-1 text-[11px] font-semibold text-white transition hover:bg-[#095555] dark:bg-[#2DD4BF] dark:text-[#0B161A]"
+                className="shrink-0 cursor-pointer rounded-lg bg-[#0D6E6E] px-2.5 py-1 text-[11px] font-semibold text-white transition hover:bg-[#095555] dark:bg-[#2DD4BF] dark:text-[#0B161A] dark:hover:bg-[#14B8A6]"
               >
                 {t('ތާނައިން ހޯދާ', 'Use Thaana', lang)}
               </button>
@@ -792,35 +796,33 @@ export function DictionaryView({
                 </button>
               )}
 
-              {/* 3-Way Sort Control (Popular | ހ–ޱ | Random) + Inline Reshuffle */}
+              {/* 3-Way Sort Control (Popular | A–Z / ހ–ޗ | Random) + Inline Reshuffle */}
               <div className="inline-flex items-center gap-1" dir="ltr">
                 <div
                   role="group"
                   aria-label={t('ތަރުތީބު', 'Sort order', lang)}
                   className="inline-flex items-center rounded-xl border border-[#E4DCCE] bg-[#FAF7F2] p-0.5 dark:border-[#213840] dark:bg-[#182C33]"
                 >
-                  {(
-                    [
-                      { key: 'popular', label: t('މަޝްހޫރު', 'Popular', lang) },
-                      { key: 'alpha', label: 'ހ–ޱ' },
-                      { key: 'random', label: t('ރެންޑަމް', 'Random', lang) },
-                    ] as Array<{ key: DictionarySortMode; label: string }>
-                  ).map((opt) => {
-                    const active = effectiveSort === opt.key;
+                  {(['popular', 'alpha', 'random'] as DictionarySortMode[]).map((sortKey) => {
+                    const active = effectiveSort === sortKey;
+                    const isDvAlpha = sortKey === 'alpha' && lang === 'dv';
+                    const labelText = formatBiLabel(SORT_MODE_LABELS[sortKey], lang);
                     return (
                       <button
-                        key={opt.key}
+                        key={sortKey}
                         type="button"
                         aria-pressed={active}
-                        onClick={() => handleSelectSortMode(opt.key)}
-                        className={`cursor-pointer rounded-[9px] px-2 sm:px-2.5 py-1 text-xs font-semibold transition ${
+                        onClick={() => handleSelectSortMode(sortKey)}
+                        className={`cursor-pointer rounded-[9px] px-2 sm:px-2.5 py-1 font-semibold transition ${
+                          isDvAlpha ? 'text-sm leading-snug' : 'text-xs'
+                        } ${
                           active
                             ? 'bg-[#0D6E6E] text-white shadow-xs dark:bg-[#2DD4BF] dark:text-[#0B161A]'
                             : 'text-[#52636A] hover:text-[#142126] dark:text-[#9BB0B8] dark:hover:text-[#F1F5F9]'
                         }`}
                       >
-                        <span dir={opt.key === 'alpha' ? 'rtl' : textDir}>
-                          {opt.label}
+                        <span dir={isDvAlpha ? 'rtl' : textDir}>
+                          {labelText}
                         </span>
                       </button>
                     );
@@ -831,7 +833,7 @@ export function DictionaryView({
                     type="button"
                     onClick={handleReshuffle}
                     title={t('އަލުން އެކުވެލާ', 'Reshuffle results', lang)}
-                    className="thaana-pill inline-flex cursor-pointer items-center gap-1 rounded-xl border border-[#0D6E6E] bg-[#0D6E6E] px-2.5 py-1 text-xs font-semibold text-white transition hover:bg-[#095555] dark:border-[#2DD4BF] dark:bg-[#2DD4BF] dark:text-[#0B161A]"
+                    className="thaana-pill inline-flex cursor-pointer items-center gap-1 rounded-xl border border-[#0D6E6E] bg-[#0D6E6E] px-2.5 py-1 text-xs font-semibold text-white transition hover:bg-[#095555] dark:border-[#2DD4BF] dark:bg-[#2DD4BF] dark:text-[#0B161A] dark:hover:bg-[#14B8A6]"
                   >
                     <RefreshCw className="h-3.5 w-3.5 shrink-0" />
                     <span dir={textDir}>{t('އަލުން', 'Reshuffle', lang)}</span>
@@ -843,7 +845,7 @@ export function DictionaryView({
               <button
                 type="button"
                 onClick={() => onSurpriseMe(buildActiveSearchFilters())}
-                className="thaana-pill inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#D95D39]/40 bg-[#D95D39]/12 px-2.5 sm:px-3 py-1 text-xs font-semibold text-[#B84524] transition hover:bg-[#D95D39]/20 dark:border-[#FB923C]/40 dark:bg-[#FB923C]/15 dark:text-[#FB923C]"
+                className="thaana-pill inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#D95D39]/40 bg-[#D95D39]/12 px-2.5 sm:px-3 py-1 text-xs font-semibold text-[#B84524] transition hover:bg-[#D95D39]/20 dark:border-[#FB923C]/40 dark:bg-[#FB923C]/15 dark:text-[#FB923C] dark:hover:bg-[#FB923C]/25"
               >
                 <Dices className="h-3.5 w-3.5 shrink-0" />
                 <span>{t('އަޖައިބު ބަހެއް', 'Surprise Me', lang)}</span>
@@ -877,6 +879,44 @@ export function DictionaryView({
                 : `${total.toLocaleString()} ނަތީޖާ`}
             </div>
           </div>
+
+          {/* Thaana Quick-Jump Letter Bar (24 primary letters ހ–ޗ, no blank ޱ glyph) */}
+          {effectiveSort === 'alpha' && (
+            <div
+              dir="rtl"
+              role="group"
+              aria-label={t('އަކުރުން ފެށޭ ބަސްތައް', 'Jump to Thaana letter', lang)}
+              className="koshaaru-strip-scroll flex items-center gap-1 overflow-x-auto pb-1.5 pt-0.5"
+            >
+              {THAANA_PRIMARY_CONSONANTS.map((letter) => {
+                const isSelected =
+                  rawInput.trim() === letter && filters.matchMode === 'prefix';
+                return (
+                  <button
+                    key={letter}
+                    type="button"
+                    aria-pressed={isSelected}
+                    onClick={() => {
+                      if (isSelected) {
+                        setRawInput('');
+                        setFilters((f) => ({ ...f, matchMode: 'any' }));
+                      } else {
+                        setRawInput(letter);
+                        setFilters((f) => ({ ...f, matchMode: 'prefix' }));
+                      }
+                    }}
+                    className={`flex h-8 min-w-[2rem] shrink-0 cursor-pointer items-center justify-center rounded-lg border px-1.5 text-sm font-bold leading-normal transition ${
+                      isSelected
+                        ? 'border-[#0D6E6E] bg-[#0D6E6E] text-white shadow-xs dark:border-[#2DD4BF] dark:bg-[#2DD4BF] dark:text-[#0B161A]'
+                        : 'border-[#E4DCCE] bg-[#FAF7F2] text-[#142126] hover:border-[#0D6E6E]/60 hover:bg-[var(--bg-surface-hover)] hover:text-[#0D6E6E] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#F1F5F9] dark:hover:border-[#2DD4BF]/60 dark:hover:bg-[#1E3640] dark:hover:text-[#2DD4BF]'
+                    }`}
+                  >
+                    {letter}
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
           {/* Active Match Mode / Rhyme Banner when non-default */}
           {filters.matchMode && filters.matchMode !== 'any' && (
@@ -1106,7 +1146,7 @@ export function DictionaryView({
               <button
                 type="button"
                 onClick={() => setFilters((f) => ({ ...f, category: '' }))}
-                className="thaana-pill inline-flex cursor-pointer items-center gap-1 rounded-full bg-[#0D6E6E] px-2.5 text-[11px] font-semibold text-white transition hover:bg-[#095555] dark:bg-[#2DD4BF] dark:text-[#0B161A]"
+                className="thaana-pill inline-flex cursor-pointer items-center gap-1 rounded-full bg-[#0D6E6E] px-2.5 text-[11px] font-semibold text-white transition hover:bg-[#095555] dark:bg-[#2DD4BF] dark:text-[#0B161A] dark:hover:bg-[#14B8A6]"
               >
                 <span>
                   {formatBiLabel(activeCategoryMeta.shortLabel, lang)}
@@ -1152,7 +1192,7 @@ export function DictionaryView({
                   className={`flex cursor-pointer items-center gap-2.5 rounded-2xl border px-3 py-2.5 text-start transition ${
                     active
                       ? 'border-[#0D6E6E] bg-[#0D6E6E]/12 text-[#0D6E6E] shadow-xs dark:border-[#2DD4BF] dark:bg-[#2DD4BF]/15 dark:text-[#2DD4BF]'
-                      : 'border-[#E4DCCE] bg-[#FAF7F2]/80 text-[#142126] hover:border-[#0D6E6E]/50 hover:bg-[#F2ECE1]/60 dark:border-[#213840] dark:bg-[#0F1E24] dark:text-[#F1F5F9] dark:hover:border-[#2DD4BF]/50'
+                      : 'border-[#E4DCCE] bg-[#FAF7F2]/80 text-[#142126] hover:border-[#0D6E6E]/50 hover:bg-[#F2ECE1]/60 dark:border-[#213840] dark:bg-[#0F1E24] dark:text-[#F1F5F9] dark:hover:border-[#2DD4BF]/50 dark:hover:bg-[#182C33]'
                   }`}
                 >
                   <span
@@ -1219,7 +1259,7 @@ export function DictionaryView({
                     className={`thaana-pill inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition ${
                       active
                         ? 'border-[#0D6E6E] bg-[#0D6E6E] text-white dark:border-[#2DD4BF] dark:bg-[#2DD4BF] dark:text-[#0B161A]'
-                        : 'border-[#E4DCCE] bg-[#FAF7F2] text-[#52636A] hover:border-[#0D6E6E]/50 hover:text-[#142126] dark:border-[#213840] dark:bg-[#0F1E24] dark:text-[#9BB0B8]'
+                        : 'border-[#E4DCCE] bg-[#FAF7F2] text-[#52636A] hover:border-[#0D6E6E]/50 hover:text-[#142126] dark:border-[#213840] dark:bg-[#0F1E24] dark:text-[#9BB0B8] dark:hover:border-[#2DD4BF]/50 dark:hover:bg-[#182C33] dark:hover:text-[#F1F5F9]'
                     }`}
                   >
                     <CategoryIcon category={cat} className="h-3.5 w-3.5 shrink-0" />
@@ -1266,7 +1306,7 @@ export function DictionaryView({
                   <button
                     type="button"
                     onClick={() => setRawInput('')}
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#0D6E6E] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#095555] dark:bg-[#2DD4BF] dark:text-[#0B161A]"
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#0D6E6E] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#095555] dark:bg-[#2DD4BF] dark:text-[#0B161A] dark:hover:bg-[#14B8A6]"
                   >
                     <X className="h-3.5 w-3.5" />
                     <span>{t('ހޯދުން ފޮހެލާ', 'Clear Search', lang)}</span>
@@ -1322,7 +1362,7 @@ export function DictionaryView({
               type="button"
               onClick={handleLoadMore}
               disabled={loadingMore}
-              className="cursor-pointer rounded-2xl border border-[#E4DCCE] bg-white px-6 py-2.5 text-sm font-semibold text-[#142126] transition hover:border-[#0D6E6E] hover:text-[#0D6E6E] disabled:opacity-50 dark:border-[#213840] dark:bg-[#132329] dark:text-[#F1F5F9]"
+              className="cursor-pointer rounded-2xl border border-[#E4DCCE] bg-white px-6 py-2.5 text-sm font-semibold text-[#142126] transition hover:border-[#0D6E6E] hover:text-[#0D6E6E] disabled:opacity-50 dark:border-[#213840] dark:bg-[#132329] dark:text-[#F1F5F9] dark:hover:border-[#2DD4BF] dark:hover:text-[#2DD4BF]"
             >
               {loadingMore
                 ? t('ލޯޑުވަނީ...', 'Loading...', lang)

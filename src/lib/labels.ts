@@ -3,6 +3,7 @@ import type {
   CoreDeckKey,
   DeckKey,
   DialectTag,
+  DictionarySortMode,
   InferredWordclass,
   RegisterTag,
   TopicDeckKey,
@@ -197,6 +198,12 @@ export function getDeckBiLabel(deck: DeckKey): BiLabel {
   }
   return DECK_LABELS[deck] ?? { dv: deck, en: deck };
 }
+
+export const SORT_MODE_LABELS: Record<DictionarySortMode, BiLabel> = {
+  popular: { dv: 'މަޝްހޫރު', en: 'Popular' },
+  alpha: { dv: 'ހ–ޗ', en: 'A–Z' },
+  random: { dv: 'ރެންޑަމް', en: 'Random' },
+};
 
 export const UI_LANGUAGE_OPTIONS: Array<{
   key: UiLanguage;

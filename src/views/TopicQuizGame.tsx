@@ -603,7 +603,7 @@ export function TopicQuizGame({
               className={`group flex cursor-pointer items-center gap-2.5 rounded-2xl border px-3 py-2.5 text-start transition ${
                 topic === 'all'
                   ? 'border-[#0D6E6E] bg-[#0D6E6E]/10 text-[#0D6E6E] shadow-xs dark:border-[#2DD4BF] dark:bg-[#2DD4BF]/15 dark:text-[#2DD4BF]'
-                  : 'border-[#E4DCCE] bg-[#FAF7F2] text-[#142126] hover:border-[#0D6E6E]/50 hover:bg-white dark:border-[#213840] dark:bg-[#182C33] dark:text-[#F1F5F9] dark:hover:border-[#2DD4BF]/50'
+                  : 'border-[#E4DCCE] bg-[#FAF7F2] text-[#142126] hover:border-[#0D6E6E]/50 hover:bg-[var(--bg-surface-hover)] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#F1F5F9] dark:hover:border-[#2DD4BF]/50 dark:hover:bg-[#1E3640]'
               }`}
             >
               <span
@@ -644,7 +644,7 @@ export function TopicQuizGame({
                   className={`group flex cursor-pointer items-center gap-2.5 rounded-2xl border px-3 py-2.5 text-start transition disabled:cursor-not-allowed disabled:opacity-45 ${
                     isSelected
                       ? 'border-[#0D6E6E] bg-[#0D6E6E]/10 text-[#0D6E6E] shadow-xs dark:border-[#2DD4BF] dark:bg-[#2DD4BF]/15 dark:text-[#2DD4BF]'
-                      : 'border-[#E4DCCE] bg-[#FAF7F2] text-[#142126] hover:border-[#0D6E6E]/50 hover:bg-white dark:border-[#213840] dark:bg-[#182C33] dark:text-[#F1F5F9] dark:hover:border-[#2DD4BF]/50'
+                      : 'border-[#E4DCCE] bg-[#FAF7F2] text-[#142126] hover:border-[#0D6E6E]/50 hover:bg-[var(--bg-surface-hover)] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#F1F5F9] dark:hover:border-[#2DD4BF]/50 dark:hover:bg-[#1E3640]'
                   }`}
                 >
                   <span
@@ -942,7 +942,7 @@ export function TopicQuizGame({
             const hasAnswered = selectedIndex !== null;
 
             let cardClasses =
-              'border-[#E4DCCE] bg-[#FAF7F2] text-[#142126] hover:border-[#0D6E6E] hover:bg-white dark:border-[#213840] dark:bg-[#182C33] dark:text-[#F1F5F9] dark:hover:border-[#2DD4BF]';
+              'border-[#E4DCCE] bg-[#FAF7F2] text-[#142126] hover:border-[#0D6E6E] hover:bg-[var(--bg-surface-hover)] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#F1F5F9] dark:hover:border-[#2DD4BF] dark:hover:bg-[#1E3640]';
 
             if (hasAnswered) {
               if (isCorrectOpt) {
@@ -1254,7 +1254,7 @@ export function TopicQuizGame({
                       className={`inline-flex cursor-pointer items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition disabled:cursor-default ${
                         isInSrs
                           ? 'border-emerald-500/40 bg-emerald-500/12 text-emerald-700 dark:border-emerald-400/35 dark:bg-emerald-500/15 dark:text-emerald-300'
-                          : 'border-[#E4DCCE] bg-white text-[#0D6E6E] hover:border-[#0D6E6E] hover:bg-[#0D6E6E]/8 dark:border-[#213840] dark:bg-[#132329] dark:text-[#2DD4BF] dark:hover:border-[#2DD4BF]'
+                          : 'border-[#E4DCCE] bg-white text-[#0D6E6E] hover:border-[#0D6E6E] hover:bg-[#0D6E6E]/8 dark:border-[#213840] dark:bg-[#132329] dark:text-[#2DD4BF] dark:hover:border-[#2DD4BF] dark:hover:bg-[#2DD4BF]/15'
                       }`}
                     >
                       {isInSrs ? (
