@@ -36,7 +36,7 @@ describe('Thaana linguistic utilities', () => {
     expect(romanizeThaana('ބަށްބަށް')).toBe('bahbah');
     expect(romanizeThaana('ބުޑުފަށްގަނޑު (ބަޑިފަށް)')).toBe('budufahgandu (badifah)');
 
-    // Thaa sukun (ތް): 'y' after i/ee/ey, 'th' before ތ, 'iy' otherwise
+    // Thaa sukun (ތް): 'y' after i/ee/ey, 'iy' after other vowels (medially and finally)
     expect(romanizeThaana('ހިތް')).toBe('hiy');
     expect(romanizeThaana('މިސްކިތް')).toBe('miskiy');
     expect(romanizeThaana('ހިތްވަރު')).toBe('hiyvaru');
@@ -44,8 +44,10 @@ describe('Thaana linguistic utilities', () => {
     expect(romanizeThaana('ބަތް')).toBe('baiy');
     expect(romanizeThaana('ބަތްޕެން')).toBe('baiypen');
     expect(romanizeThaana('ރަތްމަސް')).toBe('raiymas');
-    expect(romanizeThaana('ހަރަކާތްތެރި')).toBe('harakaaththeri');
-    expect(romanizeThaana('އަތްތިލަ')).toBe('aththila');
+    expect(romanizeThaana('ހަރަކާތްތެރި')).toBe('harakaaiytheri');
+    expect(romanizeThaana('ހަރަކާތްތެރިން')).toBe('harakaaiytherin');
+    expect(romanizeThaana('މަސައްކަތްތެރި')).toBe('masakkaiytheri');
+    expect(romanizeThaana('އަތްތިލަ')).toBe('aiythila');
     expect(romanizeThaana('ހިތްހިތެކޯތް!')).toBe('hiyhithekoaiy!');
 
     // Vowel hiatus separation avoids triple/quadruple vowels and false long vowels

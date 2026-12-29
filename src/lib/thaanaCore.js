@@ -217,11 +217,8 @@ export function romanizeThaana(text) {
           continue;
         }
         if (base === 'ތ') {
-          // Thaa sukun geminates before another ތ (e.g. harakaaththeri, aththila);
-          // otherwise it is a palatal offglide ('y' after i/ee/ey, 'iy' after other vowels)
-          if (hasNextThaanaConsonant && nextBase === 'ތ') {
-            out += 'th';
-          } else if (prevFili === 'ި' || prevFili === 'ީ' || prevFili === 'ޭ') {
+          // Thaa sukun is a palatal offglide ('y' after i/ee/ey, 'iy' after other vowels)
+          if (prevFili === 'ި' || prevFili === 'ީ' || prevFili === 'ޭ') {
             out += 'y';
           } else {
             out += 'iy';
