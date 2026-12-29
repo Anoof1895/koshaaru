@@ -1,6 +1,7 @@
 import type {
   CategoryTag,
   CoreDeckKey,
+  CustomDeckKey,
   DeckKey,
   DialectTag,
   DictionarySortMode,
@@ -191,10 +192,32 @@ export function deckKeyToCategory(deck: DeckKey): CategoryTag | null {
   return deck.slice(6) as CategoryTag;
 }
 
-export function getDeckBiLabel(deck: DeckKey): BiLabel {
+export function customToDeckKey(id: string): CustomDeckKey {
+  return `custom:${id}`;
+}
+
+export function isCustomDeckKey(deck: string): deck is CustomDeckKey {
+  return deck.startsWith('custom:') && deck.length > 7;
+}
+
+export function deckKeyToCustomId(deck: DeckKey): string | null {
+  if (!isCustomDeckKey(deck)) return null;
+  return deck.slice(7);
+}
+
+export function getDeckBiLabel(
+  deck: DeckKey,
+  customCollections?: ReadonlyArray<{ id: string; name: string }>
+): BiLabel {
   if (isTopicDeckKey(deck)) {
     const cat = deck.slice(6) as CategoryTag;
     return CATEGORY_META[cat]?.label ?? { dv: cat, en: cat };
+  }
+  if (isCustomDeckKey(deck)) {
+    const id = deck.slice(7);
+    const found = customCollections?.find((c) => c.id === id);
+    if (found) return { dv: found.name, en: found.name };
+    return { dv: 'އަމިއްލަ ލިސްޓު', en: 'Custom Deck' };
   }
   return DECK_LABELS[deck] ?? { dv: deck, en: deck };
 }

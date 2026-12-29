@@ -20,6 +20,8 @@ export function isNativePlatform(): boolean {
 
 export interface BackButtonState {
   hasShareModal: boolean;
+  hasSharedDeckModal?: boolean;
+  hasProgressModal?: boolean;
   hasSettingsModal: boolean;
   hasInspectorDrawer: boolean;
   activeTab: 'daily' | 'dictionary' | 'games' | 'review';
@@ -27,6 +29,8 @@ export interface BackButtonState {
 
 export type BackButtonAction =
   | 'close-share'
+  | 'close-shared-deck'
+  | 'close-progress'
   | 'close-settings'
   | 'close-drawer'
   | 'navigate-daily'
@@ -35,13 +39,17 @@ export type BackButtonAction =
 /**
  * Pure priority resolver for Android hardware Back button presses:
  * 1. Close Share Word Card modal if open
- * 2. Close Settings modal if open
- * 3. Close WordInspectorDrawer if open
- * 4. Navigate back to 'daily' tab if on another tab
- * 5. Exit app if already on 'daily' with no overlays open
+ * 2. Close Shared Deck Import modal if open
+ * 3. Close Progress Dashboard modal if open
+ * 4. Close Settings modal if open
+ * 5. Close WordInspectorDrawer if open
+ * 6. Navigate back to 'daily' tab if on another tab
+ * 7. Exit app if already on 'daily' with no overlays open
  */
 export function resolveBackButtonAction(state: BackButtonState): BackButtonAction {
   if (state.hasShareModal) return 'close-share';
+  if (state.hasSharedDeckModal) return 'close-shared-deck';
+  if (state.hasProgressModal) return 'close-progress';
   if (state.hasSettingsModal) return 'close-settings';
   if (state.hasInspectorDrawer) return 'close-drawer';
   if (state.activeTab !== 'daily') return 'navigate-daily';

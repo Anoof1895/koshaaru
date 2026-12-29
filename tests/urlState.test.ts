@@ -11,7 +11,7 @@ describe('URL query-param state sync (urlState)', () => {
     window.history.replaceState(null, '', '/app/index.html');
   });
 
-  it('parses tab, word, q, cat, game, and mode params with smart defaults and validation', () => {
+  it('parses tab, word, q, cat, game, mode, and deck params with smart defaults and validation', () => {
     expect(parseUrlState('')).toEqual({
       tab: 'daily',
       word: null,
@@ -19,6 +19,7 @@ describe('URL query-param state sync (urlState)', () => {
       cat: '',
       game: 'wordle',
       mode: 'search',
+      deck: null,
     });
 
     expect(parseUrlState('?word=42')).toEqual({
@@ -28,6 +29,7 @@ describe('URL query-param state sync (urlState)', () => {
       cat: '',
       game: 'wordle',
       mode: 'search',
+      deck: null,
     });
 
     // Infers dictionary tab when q or cat is provided without tab
@@ -38,6 +40,7 @@ describe('URL query-param state sync (urlState)', () => {
       cat: 'people_emotions',
       game: 'wordle',
       mode: 'search',
+      deck: null,
     });
 
     // Infers dictionary tab when mode=reader is provided without tab
@@ -48,9 +51,10 @@ describe('URL query-param state sync (urlState)', () => {
       cat: '',
       game: 'wordle',
       mode: 'reader',
+      deck: null,
     });
 
-    // Infers games tab when game=clue, quiz, or pathfinder is provided
+    // Infers games tab when game=clue, quiz, pathfinder, or bee is provided
     expect(parseUrlState('?game=clue')).toEqual({
       tab: 'games',
       word: null,
@@ -58,6 +62,7 @@ describe('URL query-param state sync (urlState)', () => {
       cat: '',
       game: 'clue',
       mode: 'search',
+      deck: null,
     });
 
     expect(parseUrlState('?game=quiz')).toEqual({
@@ -67,6 +72,7 @@ describe('URL query-param state sync (urlState)', () => {
       cat: '',
       game: 'quiz',
       mode: 'search',
+      deck: null,
     });
 
     expect(parseUrlState('?game=pathfinder')).toEqual({
@@ -76,6 +82,28 @@ describe('URL query-param state sync (urlState)', () => {
       cat: '',
       game: 'pathfinder',
       mode: 'search',
+      deck: null,
+    });
+
+    expect(parseUrlState('?game=bee')).toEqual({
+      tab: 'games',
+      word: null,
+      q: '',
+      cat: '',
+      game: 'bee',
+      mode: 'search',
+      deck: null,
+    });
+
+    // Parses ?deck= share payload cleanly
+    expect(parseUrlState('?deck=eyJ2IjoxfQ')).toEqual({
+      tab: 'daily',
+      word: null,
+      q: '',
+      cat: '',
+      game: 'wordle',
+      mode: 'search',
+      deck: 'eyJ2IjoxfQ',
     });
 
     // Rejects invalid category, tab, mode, and non-numeric word
@@ -86,6 +114,7 @@ describe('URL query-param state sync (urlState)', () => {
       cat: '',
       game: 'wordle',
       mode: 'search',
+      deck: null,
     });
   });
 
@@ -144,6 +173,29 @@ describe('URL query-param state sync (urlState)', () => {
         mode: 'search',
       })
     ).toBe('?tab=games&game=pathfinder');
+
+    expect(
+      buildUrlSearch({
+        tab: 'games',
+        word: null,
+        q: '',
+        cat: '',
+        game: 'bee',
+        mode: 'search',
+      })
+    ).toBe('?tab=games&game=bee');
+
+    expect(
+      buildUrlSearch({
+        tab: 'daily',
+        word: null,
+        q: '',
+        cat: '',
+        game: 'wordle',
+        mode: 'search',
+        deck: 'abc123',
+      })
+    ).toBe('?deck=abc123');
   });
 
   it('uses pushState vs replaceState while keeping pathname unchanged and skipping no-ops', () => {

@@ -7,6 +7,8 @@ import {
   getPathfinderStepInfo,
   type PathfinderGraph,
 } from '../lib/pathfinder.ts';
+import { buildWordGraphFromCorpus } from '../lib/wordGraph.ts';
+import { generateSpellingBeeHive } from '../lib/spellingBee.ts';
 import {
   buildSearchIndex,
   executeSearch,
@@ -270,6 +272,25 @@ self.onmessage = async (ev: MessageEvent) => {
           Number(payload?.currentId),
           Number(payload?.targetId)
         );
+        break;
+      }
+      case 'getWordWebData': {
+        const loadedLinks = await ensureLinksLoaded();
+        const id = Number(payload?.id);
+        const maxNodes =
+          typeof payload?.maxNodes === 'number' ? payload.maxNodes : undefined;
+        result = buildWordGraphFromCorpus(id, entries, loadedLinks, maxNodes);
+        break;
+      }
+      case 'getSpellingBeeHive': {
+        const dateKey = String(payload?.dateKey ?? '');
+        const practice = Boolean(payload?.practice);
+        const seed =
+          typeof payload?.seed === 'number' ? payload.seed : undefined;
+        result = generateSpellingBeeHive(entries, dateKey, {
+          practice,
+          seed,
+        });
         break;
       }
       default:

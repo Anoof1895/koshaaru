@@ -1,6 +1,6 @@
 import type { CategoryTag, DailyTarget, DeckKey, GamePools } from '../types/dictionary.ts';
 import { fnv1aHash, mulberry32 } from './date.ts';
-import { isTopicDeckKey } from './labels.ts';
+import { isCustomDeckKey, isTopicDeckKey } from './labels.ts';
 
 export interface DailyProgressState {
   dateKey: string;
@@ -13,7 +13,8 @@ export interface DailyProgressState {
 
 export function buildActiveCandidatePool(
   pools: GamePools,
-  activeDecks: DeckKey[]
+  activeDecks: DeckKey[],
+  customCollections?: ReadonlyArray<{ id: string; entryIds: number[] }>
 ): number[] {
   const decks = activeDecks.length > 0 ? activeDecks : (['curated'] as DeckKey[]);
   const merged = new Set<number>();
@@ -22,6 +23,10 @@ export function buildActiveCandidatePool(
     if (isTopicDeckKey(d)) {
       const cat = d.slice(6) as CategoryTag;
       list = pools.categoryPools?.[cat] ?? [];
+    } else if (isCustomDeckKey(d)) {
+      const customId = d.slice(7);
+      const col = customCollections?.find((c) => c.id === customId);
+      list = col?.entryIds ?? [];
     } else if (d === 'curated') {
       list = pools.dailyCuratedIds;
     } else {

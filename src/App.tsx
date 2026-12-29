@@ -18,6 +18,7 @@ import {
   Moon,
   Languages,
   RefreshCw,
+  Trophy,
   X,
 } from 'lucide-react';
 import {
@@ -50,12 +51,15 @@ import {
   getAllBookmarks,
   getAllKnownWords,
   getAllSrsCards,
+  getCustomCollections,
   getDailyProgress,
   getRecentSearches,
   getSettings,
   markWordKnown,
   putSrsCard,
   recordRecentSearch,
+  recordStudyActivity,
+  saveCustomCollections,
   saveDailyProgress,
   saveRecentSearches,
   saveSettings,
@@ -63,6 +67,16 @@ import {
   unmarkWordKnown,
   type BookmarkRecord,
 } from './storage/db.ts';
+import {
+  createCollection,
+  decodeSharedDeckParam,
+  deleteCollection,
+  removeWordFromCollection,
+  renameCollection,
+  toggleWordInCollection,
+  type CustomCollection,
+  type SharedDeckPayload,
+} from './lib/collections.ts';
 import {
   applySrsRating,
   createNewSrsCard,
@@ -79,6 +93,7 @@ import {
 import { getMaleDateKey, getPreviousDateKey } from './lib/date.ts';
 import {
   UI_LANGUAGE_OPTIONS,
+  customToDeckKey,
   getUiDirection,
   nextUiLanguage,
   t,
@@ -118,6 +133,16 @@ const SettingsModal = lazy(() =>
 const ShareWordCardModal = lazy(() =>
   import('./components/ShareWordCardModal.tsx').then((m) => ({
     default: m.ShareWordCardModal,
+  }))
+);
+const ProgressModal = lazy(() =>
+  import('./components/ProgressModal.tsx').then((m) => ({
+    default: m.ProgressModal,
+  }))
+);
+const SharedDeckImportModal = lazy(() =>
+  import('./components/CollectionsManager.tsx').then((m) => ({
+    default: m.SharedDeckImportModal,
   }))
 );
 
@@ -161,6 +186,8 @@ export function App() {
     analyzePassage,
     getPathfinderPuzzle,
     getPathfinderStep,
+    getWordWebData,
+    getSpellingBeeHive,
   } = useDictionary();
 
   const initialUrl = useMemo(
@@ -174,6 +201,7 @@ export function App() {
             cat: '' as CategoryTag | '',
             game: 'wordle' as GameTab,
             mode: 'search' as DictMode,
+            deck: null as string | null,
           },
     []
   );
@@ -192,6 +220,9 @@ export function App() {
   const [srsCards, setSrsCards] = useState<StoredSrsCard[]>([]);
   const [knownIds, setKnownIds] = useState<number[]>([]);
   const [bookmarks, setBookmarks] = useState<BookmarkRecord[]>([]);
+  const [customCollections, setCustomCollections] = useState<CustomCollection[]>(
+    []
+  );
   const [recentSearches, setRecentSearches] = useState<string[]>([]);
   const [dailyProgress, setDailyProgress] = useState<DailyProgressState | null>(null);
   const [dailyEntries, setDailyEntries] = useState<DictionaryEntry[]>([]);
@@ -213,6 +244,20 @@ export function App() {
 
   // Share Word Card Modal state
   const [shareEntry, setShareEntry] = useState<DictionaryEntry | null>(null);
+
+  // Progress & Mastery Dashboard Modal state
+  const [progressOpen, setProgressOpen] = useState(false);
+
+  // Shared ?deck= Import Modal state
+  const [sharedDeckPayload, setSharedDeckPayload] =
+    useState<SharedDeckPayload | null>(() =>
+      initialUrl.deck ? decodeSharedDeckParam(initialUrl.deck) : null
+    );
+  const [sharedDeckEntries, setSharedDeckEntries] = useState<DictionaryEntry[]>(
+    []
+  );
+  const [sharedDeckLoading, setSharedDeckLoading] = useState(false);
+  const [focusDecksTrigger, setFocusDecksTrigger] = useState(0);
 
   // Settings Modal state
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -247,6 +292,7 @@ export function App() {
         cat: CategoryTag | '';
         game: GameTab;
         mode: DictMode;
+        deck: string | null;
       }> = {}
     ) => {
       syncBrowserUrl(
@@ -257,6 +303,7 @@ export function App() {
           cat: overrides.cat !== undefined ? overrides.cat : dictCatRef.current,
           game: overrides.game ?? gameTabRef.current,
           mode: overrides.mode ?? dictModeRef.current,
+          deck: overrides.deck ?? null,
         },
         'push'
       );
@@ -273,6 +320,7 @@ export function App() {
         cat: CategoryTag | '';
         game: GameTab;
         mode: DictMode;
+        deck: string | null;
       }> = {}
     ) => {
       syncBrowserUrl(
@@ -283,6 +331,7 @@ export function App() {
           cat: overrides.cat !== undefined ? overrides.cat : dictCatRef.current,
           game: overrides.game ?? gameTabRef.current,
           mode: overrides.mode ?? dictModeRef.current,
+          deck: overrides.deck ?? null,
         },
         'replace'
       );
@@ -377,6 +426,7 @@ export function App() {
       loadedDaily,
       loadedBookmarks,
       loadedRecent,
+      loadedCollections,
     ] = await Promise.all([
       getSettings(),
       getAllSrsCards(),
@@ -384,6 +434,7 @@ export function App() {
       getDailyProgress(),
       getAllBookmarks(),
       getRecentSearches(),
+      getCustomCollections(),
     ]);
     setSettings(loadedSettings);
     setSrsCards(loadedCards);
@@ -391,6 +442,7 @@ export function App() {
     setDailyProgress(loadedDaily);
     setBookmarks(loadedBookmarks);
     setRecentSearches(loadedRecent);
+    setCustomCollections(loadedCollections);
     setUserDataLoaded(true);
   }, []);
 
@@ -446,12 +498,16 @@ export function App() {
   // Closes open modal / WordInspectorDrawer first, then navigates to Daily, before exiting app
   const backStateRef = useRef({
     hasShareModal: false,
+    hasSharedDeckModal: false,
+    hasProgressModal: false,
     hasSettingsModal: false,
     hasInspectorDrawer: false,
     activeTab: 'daily' as NavTab,
   });
   backStateRef.current = {
     hasShareModal: shareEntry !== null,
+    hasSharedDeckModal: sharedDeckPayload !== null,
+    hasProgressModal: progressOpen,
     hasSettingsModal: settingsOpen,
     hasInspectorDrawer: drawerOpen,
     activeTab: tab,
@@ -465,6 +521,14 @@ export function App() {
       switch (action) {
         case 'close-share':
           setShareEntry(null);
+          break;
+        case 'close-shared-deck':
+          setSharedDeckPayload(null);
+          setSharedDeckEntries([]);
+          replaceUrl({ deck: null });
+          break;
+        case 'close-progress':
+          setProgressOpen(false);
           break;
         case 'close-settings':
           setSettingsOpen(false);
@@ -488,7 +552,7 @@ export function App() {
     return () => {
       void listenerPromise.then((handle) => handle.remove());
     };
-  }, []);
+  }, [replaceUrl]);
 
   // Keep document shell direction stationary (ltr) while updating lang and title
   useEffect(() => {
@@ -555,6 +619,70 @@ export function App() {
     setRecentSearches([]);
     await saveRecentSearches([]);
   }, []);
+
+  const handleLogActivity = useCallback((delta = 1) => {
+    void recordStudyActivity(getMaleDateKey(), delta);
+  }, []);
+
+  const persistCollections = useCallback((next: CustomCollection[]) => {
+    setCustomCollections(next);
+    void saveCustomCollections(next);
+  }, []);
+
+  const handleCreateCollection = useCallback(
+    (name: string, description?: string) => {
+      setCustomCollections((prev) => {
+        const { collections: next } = createCollection(prev, name, [], description);
+        void saveCustomCollections(next);
+        return next;
+      });
+    },
+    []
+  );
+
+  const handleRenameCollection = useCallback(
+    (id: string, name: string, description?: string) => {
+      setCustomCollections((prev) => {
+        const next = renameCollection(prev, id, name, description);
+        void saveCustomCollections(next);
+        return next;
+      });
+    },
+    []
+  );
+
+  const handleToggleWordInCollection = useCallback(
+    (collectionId: string, entryId: number) => {
+      setCustomCollections((prev) => {
+        const next = toggleWordInCollection(prev, collectionId, entryId);
+        void saveCustomCollections(next);
+        return next;
+      });
+    },
+    []
+  );
+
+  const handleCreateCollectionAndAdd = useCallback(
+    (name: string, entryId: number) => {
+      setCustomCollections((prev) => {
+        const { collections: next } = createCollection(prev, name, [entryId]);
+        void saveCustomCollections(next);
+        return next;
+      });
+    },
+    []
+  );
+
+  const handleRemoveWordFromCollection = useCallback(
+    (collectionId: string, entryId: number) => {
+      setCustomCollections((prev) => {
+        const next = removeWordFromCollection(prev, collectionId, entryId);
+        void saveCustomCollections(next);
+        return next;
+      });
+    },
+    []
+  );
   const srsCardIdsKey = useMemo(
     () =>
       srsCards
@@ -594,11 +722,25 @@ export function App() {
     [getEntries]
   );
 
+  const ensureEntriesForCollections = useCallback(
+    async (ids: number[]): Promise<DictionaryEntry[]> => {
+      const cache = await ensureEntriesLoaded(ids);
+      return ids
+        .map((id) => cache[id])
+        .filter((e): e is DictionaryEntry => Boolean(e));
+    },
+    [ensureEntriesLoaded]
+  );
+
   // 1. Daily assignments & visible daily + root-family metadata ONLY
   useEffect(() => {
     if (!ready || !gamePools || !userDataLoaded) return;
 
-    const pool = buildActiveCandidatePool(gamePools, settings.activeDecks);
+    const pool = buildActiveCandidatePool(
+      gamePools,
+      settings.activeDecks,
+      customCollections
+    );
     const updated = ensureDailyAssignments(
       dailyProgress,
       dateKey,
@@ -657,6 +799,7 @@ export function App() {
     dateKey,
     settings.dailyTarget,
     settings.activeDecks,
+    customCollections,
     knownSet,
     srsSet,
     dailyProgress?.dateKey,
@@ -713,6 +856,35 @@ export function App() {
     void openInspectorById(targetId, 'none');
   }, [ready, openInspectorById]);
 
+  // Hydrate ?deck=<base64url> shared deck preview once dictionary worker is ready
+  useEffect(() => {
+    if (!ready || !sharedDeckPayload) return;
+    let cancelled = false;
+    setSharedDeckLoading(true);
+    void getEntries(sharedDeckPayload.entryIds)
+      .then((loaded) => {
+        if (!cancelled) {
+          setSharedDeckEntries(loaded);
+          setSharedDeckLoading(false);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setSharedDeckEntries([]);
+          setSharedDeckLoading(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [ready, sharedDeckPayload, getEntries]);
+
+  const handleCloseSharedDeckModal = useCallback(() => {
+    setSharedDeckPayload(null);
+    setSharedDeckEntries([]);
+    replaceUrl({ deck: null });
+  }, [replaceUrl]);
+
   // Browser Back / Forward (popstate) synchronization
   useEffect(() => {
     const onPopState = () => {
@@ -723,6 +895,13 @@ export function App() {
         setDictQuery(next.q);
         setDictMode(next.mode);
         setDictFilters((prev) => ({ ...prev, category: next.cat }));
+      }
+      if (next.deck) {
+        const decoded = decodeSharedDeckParam(next.deck);
+        setSharedDeckPayload(decoded);
+      } else {
+        setSharedDeckPayload(null);
+        setSharedDeckEntries([]);
       }
       if (next.word !== null) {
         if (activeWordIdRef.current !== next.word || !drawerOpen) {
@@ -845,7 +1024,11 @@ export function App() {
     setKnownIds(nextKnownIds);
     setSrsCards((prev) => prev.filter((c) => c.entryId !== entryId));
 
-    const pool = buildActiveCandidatePool(gamePools, settings.activeDecks);
+    const pool = buildActiveCandidatePool(
+      gamePools,
+      settings.activeDecks,
+      customCollections
+    );
     const excluded = new Set<number>([
       ...nextKnownIds,
       ...dailyProgress.assignedIds,
@@ -898,6 +1081,7 @@ export function App() {
     };
     setDailyProgress(nextProgress);
     await saveDailyProgress(nextProgress);
+    handleLogActivity(1);
   };
 
   const handleRefreshUncompleted = async () => {
@@ -906,7 +1090,11 @@ export function App() {
     const kept = dailyProgress.assignedIds.filter((id) => completedSet.has(id));
     const skipped = dailyProgress.assignedIds.filter((id) => !completedSet.has(id));
 
-    const pool = buildActiveCandidatePool(gamePools, settings.activeDecks);
+    const pool = buildActiveCandidatePool(
+      gamePools,
+      settings.activeDecks,
+      customCollections
+    );
     const excluded = new Set<number>([
       ...knownIds,
       ...kept,
@@ -944,6 +1132,91 @@ export function App() {
     setSrsCards((prev) => [...prev, card]);
   };
 
+  const handleBatchAddToSrs = useCallback(
+    async (entryIds: number[]) => {
+      const existingSrs = new Set(srsCards.map((c) => c.entryId));
+      const toAdd = Array.from(
+        new Set(entryIds.filter((id) => !existingSrs.has(id)))
+      );
+      if (toAdd.length === 0) return;
+
+      const now = new Date();
+      const createdCards: StoredSrsCard[] = [];
+      const unmarkedKnown = new Set<number>();
+
+      for (const id of toAdd) {
+        if (knownSet.has(id)) {
+          await unmarkWordKnown(id);
+          unmarkedKnown.add(id);
+        }
+        const card = await createNewSrsCard(id, now);
+        await putSrsCard(card);
+        createdCards.push(card);
+      }
+
+      if (unmarkedKnown.size > 0) {
+        setKnownIds((prev) => prev.filter((id) => !unmarkedKnown.has(id)));
+      }
+      if (createdCards.length > 0) {
+        setSrsCards((prev) => [...prev, ...createdCards]);
+      }
+    },
+    [srsCards, knownSet]
+  );
+
+  const handleDeleteCollection = useCallback(
+    (id: string) => {
+      const deckKey = customToDeckKey(id);
+      const nextCollections = deleteCollection(customCollections, id);
+      persistCollections(nextCollections);
+      if (settings.activeDecks.includes(deckKey)) {
+        const filtered = settings.activeDecks.filter((d) => d !== deckKey);
+        void updateSettings({
+          ...settings,
+          activeDecks: filtered.length > 0 ? filtered : ['curated'],
+        });
+      }
+    },
+    [customCollections, persistCollections, settings, updateSettings]
+  );
+
+  const handleUseCollectionInDailyWords = useCallback(
+    (collectionId: string) => {
+      const deckKey = customToDeckKey(collectionId);
+      const alreadyActive = settings.activeDecks.includes(deckKey);
+      const nextDecks = alreadyActive
+        ? settings.activeDecks
+        : toggleActiveDeckSmart(settings.activeDecks, deckKey);
+      if (!alreadyActive) {
+        void updateSettings({ ...settings, activeDecks: nextDecks });
+      }
+      setTab('daily');
+      pushUrl({ tab: 'daily' });
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    [settings, updateSettings, pushUrl]
+  );
+
+  const handleImportSharedDeck = useCallback(
+    async (options: { name: string; entryIds: number[]; addToFsrs: boolean }) => {
+      const { collections: next } = createCollection(
+        customCollections,
+        options.name,
+        options.entryIds
+      );
+      persistCollections(next);
+      if (options.addToFsrs && options.entryIds.length > 0) {
+        await handleBatchAddToSrs(options.entryIds);
+      }
+      setSharedDeckPayload(null);
+      setSharedDeckEntries([]);
+      setTab('review');
+      setFocusDecksTrigger((n) => n + 1);
+      replaceUrl({ tab: 'review', deck: null });
+    },
+    [customCollections, persistCollections, handleBatchAddToSrs, replaceUrl]
+  );
+
   const handleToggleKnownFromDrawer = async (entryId: number) => {
     if (knownSet.has(entryId)) {
       await unmarkWordKnown(entryId);
@@ -961,6 +1234,7 @@ export function App() {
     const updated = await applySrsRating(existing, grade, new Date());
     await putSrsCard(updated);
     setSrsCards((prev) => prev.map((c) => (c.entryId === entryId ? updated : c)));
+    handleLogActivity(1);
   };
 
   const dueCount = useMemo(() => {
@@ -1071,6 +1345,22 @@ export function App() {
 
             <button
               type="button"
+              onClick={() => {
+                void triggerHaptic('light');
+                setProgressOpen(true);
+              }}
+              aria-label={t('ކުރިއެރުމާއި ތަފާސްހިސާބު', 'Mastery & Progress', lang)}
+              title={t('ކުރިއެރުމާއި ތަފާސްހިސާބު', 'Mastery & Progress', lang)}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#E4DCCE] bg-white p-1.5 sm:px-2.5 sm:py-2 text-xs font-semibold text-[#142126] transition hover:border-[#0D6E6E]/50 hover:bg-[#F2ECE1] dark:border-[#213840] dark:bg-[#132329] dark:text-[#F1F5F9] dark:hover:border-[#2DD4BF]/50 dark:hover:bg-[#1E3640]"
+            >
+              <Trophy className="h-4 w-4 shrink-0 text-[#D95D39] dark:text-[#FB923C]" />
+              <span dir={textDir} className="hidden lg:inline leading-none">
+                {t('ކުރިއެރުން', 'Progress', lang)}
+              </span>
+            </button>
+
+            <button
+              type="button"
               onClick={() =>
                 updateSettings({
                   ...settings,
@@ -1078,7 +1368,7 @@ export function App() {
                 })
               }
               aria-label="Toggle theme"
-              className="cursor-pointer rounded-xl border border-[#E4DCCE] bg-white p-1.5 sm:p-2 text-[#142126] transition hover:bg-[#F2ECE1] dark:border-[#213840] dark:bg-[#132329] dark:text-[#F1F5F9] dark:hover:bg-[#182C33]"
+              className="cursor-pointer rounded-xl border border-[#E4DCCE] bg-white p-1.5 sm:p-2 text-[#142126] transition hover:bg-[#F2ECE1] dark:border-[#213840] dark:bg-[#132329] dark:text-[#F1F5F9] dark:hover:bg-[#1E3640]"
             >
               {settings.theme === 'light' ? (
                 <Moon className="h-4 w-4" />
@@ -1091,7 +1381,7 @@ export function App() {
               type="button"
               onClick={() => setSettingsOpen(true)}
               aria-label="Settings and backup"
-              className="cursor-pointer rounded-xl border border-[#E4DCCE] bg-white p-1.5 sm:p-2 text-[#142126] transition hover:bg-[#F2ECE1] dark:border-[#213840] dark:bg-[#132329] dark:text-[#F1F5F9] dark:hover:bg-[#182C33]"
+              className="cursor-pointer rounded-xl border border-[#E4DCCE] bg-white p-1.5 sm:p-2 text-[#142126] transition hover:bg-[#F2ECE1] dark:border-[#213840] dark:bg-[#132329] dark:text-[#F1F5F9] dark:hover:bg-[#1E3640]"
             >
               <Settings className="h-4 w-4" />
             </button>
@@ -1230,6 +1520,7 @@ export function App() {
                   familyLookup={entriesById}
                   headwordSet={headwordSet}
                   categoryPools={gamePools?.categoryPools}
+                  customCollections={customCollections}
                   loading={!dailyEntriesReady}
                   onChangeTarget={(dailyTarget: DailyTarget) =>
                     updateSettings({ ...settings, dailyTarget })
@@ -1306,12 +1597,20 @@ export function App() {
                     autocomplete={autocomplete}
                     getPathfinderPuzzle={getPathfinderPuzzle}
                     getPathfinderStep={getPathfinderStep}
+                    getSpellingBeeHive={getSpellingBeeHive}
+                    onLogActivity={handleLogActivity}
                     bookmarkSet={bookmarkSet}
                     srsSet={srsSet}
                     onToggleBookmark={handleToggleBookmark}
                     onAddToSrs={handleAddToSrs}
                     onInspectId={inspectId}
-                    isOverlayOpen={drawerOpen || settingsOpen || Boolean(shareEntry)}
+                    isOverlayOpen={
+                      drawerOpen ||
+                      settingsOpen ||
+                      progressOpen ||
+                      Boolean(shareEntry) ||
+                      Boolean(sharedDeckPayload)
+                    }
                   />
                 </Suspense>
               )}
@@ -1323,9 +1622,12 @@ export function App() {
                     srsCards={srsCards}
                     knownIds={knownIds}
                     bookmarkIds={bookmarkIds}
+                    customCollections={customCollections}
+                    activeDailyDecks={settings.activeDecks}
+                    focusDecksTrigger={focusDecksTrigger}
                     entriesById={entriesById}
                     headwordSet={headwordSet}
-                    onEnsureEntries={ensureEntriesLoaded}
+                    onEnsureEntries={ensureEntriesForCollections}
                     onRateCard={handleRateCard}
                     onMarkKnown={async (id) => {
                       await markWordKnown(id);
@@ -1342,6 +1644,12 @@ export function App() {
                     }}
                     onToggleBookmark={handleToggleBookmark}
                     onAddToSrs={handleAddToSrs}
+                    onCreateCollection={handleCreateCollection}
+                    onRenameCollection={handleRenameCollection}
+                    onDeleteCollection={handleDeleteCollection}
+                    onRemoveWordFromCollection={handleRemoveWordFromCollection}
+                    onStudyCollectionInFsrs={(ids) => void handleBatchAddToSrs(ids)}
+                    onUseCollectionInDailyWords={handleUseCollectionInDailyWords}
                     onInspectId={inspectId}
                     onInspectHeadword={inspectHeadword}
                     onNavigateDaily={() => handleSelectNavTab('daily')}
@@ -1355,7 +1663,14 @@ export function App() {
 
       {/* Isolated Floating Back-to-Top Button (never re-renders App on scroll) */}
       <ScrollToTopButton
-        hidden={tab === 'games' || drawerOpen || settingsOpen || Boolean(shareEntry)}
+        hidden={
+          tab === 'games' ||
+          drawerOpen ||
+          settingsOpen ||
+          progressOpen ||
+          Boolean(shareEntry) ||
+          Boolean(sharedDeckPayload)
+        }
         lang={lang}
       />
 
@@ -1401,6 +1716,7 @@ export function App() {
             detail={inspectorDetail}
             headwordSet={headwordSet}
             lang={lang}
+            theme={settings.theme}
             showRomanization={settings.showRomanization}
             showEnglish={settings.showEnglish}
             onToggleEnglish={(enabled) =>
@@ -1409,6 +1725,8 @@ export function App() {
             knownIds={knownSet}
             srsIds={srsSet}
             bookmarkSet={bookmarkSet}
+            customCollections={customCollections}
+            getWordWebData={getWordWebData}
             onClose={() => closeInspectorDrawer('push')}
             onJumpToIndex={jumpTrailIndex}
             onInspectId={inspectId}
@@ -1416,9 +1734,46 @@ export function App() {
             onAddToSrs={handleAddToSrs}
             onToggleKnown={handleToggleKnownFromDrawer}
             onToggleBookmark={handleToggleBookmark}
+            onToggleWordInCollection={handleToggleWordInCollection}
+            onCreateCollectionAndAdd={handleCreateCollectionAndAdd}
             onNextRandom={handleNextRandomInDrawer}
             onShareEntry={setShareEntry}
             onSelectCategory={handleSelectCategoryJump}
+          />
+        </Suspense>
+      )}
+
+      {/* Mastery & Progress Dashboard Modal (lazy-loaded on demand) */}
+      {progressOpen && (
+        <Suspense fallback={null}>
+          <ProgressModal
+            open={progressOpen}
+            onClose={() => setProgressOpen(false)}
+            theme={settings.theme}
+            lang={lang}
+            knownIds={knownIds}
+            srsCards={srsCards}
+            bookmarkCount={bookmarks.length}
+            customDeckCount={customCollections.length}
+            dailyProgress={dailyProgress}
+            gamePools={gamePools}
+          />
+        </Suspense>
+      )}
+
+      {/* Shared ?deck= Import Modal (lazy-loaded on demand) */}
+      {sharedDeckPayload && (
+        <Suspense fallback={null}>
+          <SharedDeckImportModal
+            open={Boolean(sharedDeckPayload)}
+            payload={sharedDeckPayload}
+            entries={sharedDeckEntries}
+            loading={sharedDeckLoading || !ready}
+            lang={lang}
+            showRomanization={settings.showRomanization}
+            showEnglish={settings.showEnglish}
+            onClose={handleCloseSharedDeckModal}
+            onImport={(opts) => void handleImportSharedDeck(opts)}
           />
         </Suspense>
       )}

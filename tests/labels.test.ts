@@ -6,11 +6,14 @@ import {
   SORT_MODE_LABELS,
   WORDCLASS_LABELS,
   categoryToDeckKey,
+  customToDeckKey,
   deckKeyToCategory,
+  deckKeyToCustomId,
   formatBiLabel,
   formatCount,
   getDeckBiLabel,
   getUiDirection,
+  isCustomDeckKey,
   nextUiLanguage,
   t,
 } from '../src/lib/labels.ts';
@@ -77,5 +80,20 @@ describe('UI language modes, directionality, pluralization, and category labels'
       expect(label.en).not.toContain('ޱ');
       expect(label.dv).not.toContain('ޱ');
     }
+  });
+
+  it('handles custom deck keys and custom deck labels cleanly', () => {
+    const key = customToDeckKey('deck_maritime');
+    expect(key).toBe('custom:deck_maritime');
+    expect(isCustomDeckKey(key)).toBe(true);
+    expect(isCustomDeckKey('curated')).toBe(false);
+    expect(deckKeyToCustomId(key)).toBe('deck_maritime');
+    expect(
+      formatBiLabel(
+        getDeckBiLabel(key, [{ id: 'deck_maritime', name: 'Sea Words' }]),
+        'en'
+      )
+    ).toBe('Sea Words');
+    expect(formatBiLabel(getDeckBiLabel(key), 'en')).toBe('Custom Deck');
   });
 });

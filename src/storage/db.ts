@@ -3,6 +3,14 @@ import type { UserSettings } from '../types/dictionary.ts';
 import type { StoredSrsCard } from '../lib/fsrs.ts';
 import type { DailyProgressState } from '../lib/dailyQueue.ts';
 import type { TileStatus } from '../lib/wordle.ts';
+import {
+  incrementActivityLog,
+  type ActivityLogMap,
+} from '../lib/progressStats.ts';
+import {
+  CUSTOM_COLLECTIONS_META_KEY,
+  type CustomCollection,
+} from '../lib/collections.ts';
 
 export interface WordleGameRecord {
   dateKey: string;
@@ -249,6 +257,34 @@ export async function recordRecentSearch(
   const next = [trimmed, ...deduped].slice(0, maxItems);
   await saveRecentSearches(next);
   return next;
+}
+
+export async function getActivityLog(): Promise<ActivityLogMap> {
+  const saved = await getMetaValue<ActivityLogMap>('activity_log');
+  return saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
+}
+
+export async function recordStudyActivity(
+  dateKey: string,
+  delta = 1
+): Promise<ActivityLogMap> {
+  const current = await getActivityLog();
+  const next = incrementActivityLog(current, dateKey, delta);
+  await setMetaValue('activity_log', next);
+  return next;
+}
+
+export async function getCustomCollections(): Promise<CustomCollection[]> {
+  const saved = await getMetaValue<CustomCollection[]>(
+    CUSTOM_COLLECTIONS_META_KEY
+  );
+  return Array.isArray(saved) ? saved : [];
+}
+
+export async function saveCustomCollections(
+  collections: CustomCollection[]
+): Promise<void> {
+  await setMetaValue(CUSTOM_COLLECTIONS_META_KEY, collections);
 }
 
 export interface HubBackupPayload {

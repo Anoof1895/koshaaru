@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import {
   BookMarked,
   Brain,
@@ -9,7 +9,8 @@ import {
   Star,
   Trash2,
 } from 'lucide-react';
-import type { DictionaryEntry, UserSettings } from '../types/dictionary.ts';
+import type { DeckKey, DictionaryEntry, UserSettings } from '../types/dictionary.ts';
+import type { CustomCollection } from '../lib/collections.ts';
 import type { ReviewPreviewOption, StoredSrsCard, Grade } from '../lib/fsrs.ts';
 import { previewSrsRatings } from '../lib/fsrs.ts';
 import { formatInterval } from '../lib/date.ts';
@@ -19,20 +20,37 @@ import { MetadataBadges } from '../components/MetadataBadges.tsx';
 import { SenseText } from '../components/SenseText.tsx';
 import { triggerHaptic } from '../lib/native.ts';
 
+const CollectionsManager = lazy(() =>
+  import('../components/CollectionsManager.tsx').then((m) => ({
+    default: m.CollectionsManager,
+  }))
+);
+
+const NOOP = () => {};
+
 interface Props {
   settings: UserSettings;
   srsCards: StoredSrsCard[];
   knownIds: number[];
   bookmarkIds?: number[];
+  customCollections?: CustomCollection[];
+  activeDailyDecks?: DeckKey[];
+  focusDecksTrigger?: number;
   entriesById: Record<number, DictionaryEntry>;
   headwordSet: Set<string>;
-  onEnsureEntries?: (ids: number[]) => unknown;
+  onEnsureEntries?: (ids: number[]) => Promise<DictionaryEntry[] | void> | unknown;
   onRateCard: (entryId: number, grade: Grade) => Promise<void>;
   onMarkKnown: (entryId: number) => void;
   onUnmarkKnown: (entryId: number) => void;
   onRemoveSrsCard: (entryId: number) => void;
   onToggleBookmark?: (entryId: number) => void;
   onAddToSrs?: (entryId: number) => void;
+  onCreateCollection?: (name: string, description?: string) => void;
+  onRenameCollection?: (id: string, name: string, description?: string) => void;
+  onDeleteCollection?: (id: string) => void;
+  onRemoveWordFromCollection?: (collectionId: string, entryId: number) => void;
+  onStudyCollectionInFsrs?: (entryIds: number[]) => void;
+  onUseCollectionInDailyWords?: (collectionId: string) => void;
   onInspectId: (id: number) => void;
   onInspectHeadword: (hw: string) => void;
   onNavigateDaily: () => void;
@@ -52,6 +70,9 @@ export function ReviewView({
   srsCards,
   knownIds,
   bookmarkIds = [],
+  customCollections = [],
+  activeDailyDecks = [],
+  focusDecksTrigger = 0,
   entriesById,
   headwordSet,
   onEnsureEntries,
@@ -61,6 +82,12 @@ export function ReviewView({
   onRemoveSrsCard,
   onToggleBookmark,
   onAddToSrs,
+  onCreateCollection,
+  onRenameCollection,
+  onDeleteCollection,
+  onRemoveWordFromCollection,
+  onStudyCollectionInFsrs,
+  onUseCollectionInDailyWords,
   onInspectId,
   onInspectHeadword,
   onNavigateDaily,
@@ -69,9 +96,17 @@ export function ReviewView({
   const textDir = getUiDirection(lang);
   const [revealed, setRevealed] = useState(false);
   const [previews, setPreviews] = useState<ReviewPreviewOption[]>([]);
-  const [activeTab, setActiveTab] = useState<'queue' | 'deck' | 'known' | 'saved'>('queue');
+  const [activeTab, setActiveTab] = useState<
+    'queue' | 'deck' | 'known' | 'saved' | 'decks'
+  >('queue');
   const [knownLimit, setKnownLimit] = useState(KNOWN_PAGE_SIZE);
   const [savedLimit, setSavedLimit] = useState(KNOWN_PAGE_SIZE);
+
+  useEffect(() => {
+    if (focusDecksTrigger > 0) {
+      setActiveTab('decks');
+    }
+  }, [focusDecksTrigger]);
 
   const visibleKnownIds = knownIds.slice(0, knownLimit);
   const visibleSavedIds = bookmarkIds.slice(0, savedLimit);
@@ -199,18 +234,18 @@ export function ReviewView({
         </div>
       </section>
 
-      {/* Single-Row Sub-tabs */}
+      {/* Single-Row Scrollable Sub-tabs */}
       <div
         dir={textDir}
-        className="grid grid-cols-4 gap-1 sm:flex sm:flex-wrap sm:gap-2"
+        className="koshaaru-strip-scroll flex flex-nowrap gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible sm:gap-2 sm:pb-0"
       >
         <button
           type="button"
           onClick={() => setActiveTab('queue')}
-          className={`thaana-pill cursor-pointer truncate rounded-xl px-1.5 sm:px-4 py-1.5 sm:py-2 text-center text-[11px] sm:text-xs font-semibold transition ${
+          className={`thaana-pill shrink-0 cursor-pointer whitespace-nowrap rounded-xl px-3 sm:px-4 py-1.5 sm:py-2 text-center text-[11px] sm:text-xs font-semibold transition ${
             activeTab === 'queue'
-              ? 'bg-[#0D6E6E] text-white dark:bg-[#2DD4BF] dark:text-[#0B161A]'
-              : 'border border-[#E4DCCE] bg-white text-[#52636A] dark:border-[#213840] dark:bg-[#132329] dark:text-[#9BB0B8]'
+              ? 'bg-[#0D6E6E] text-white shadow-xs dark:bg-[#2DD4BF] dark:text-[#0B161A]'
+              : 'border border-[#E4DCCE] bg-white text-[#52636A] hover:border-[#0D6E6E]/40 hover:bg-[#FAF7F2] hover:text-[#142126] dark:border-[#213840] dark:bg-[#132329] dark:text-[#9BB0B8] dark:hover:border-[#2DD4BF]/40 dark:hover:bg-[#1E3640] dark:hover:text-[#F1F5F9]'
           }`}
         >
           {t(`ކިއު (${dueCards.length})`, `Queue (${dueCards.length})`, lang)}
@@ -218,10 +253,10 @@ export function ReviewView({
         <button
           type="button"
           onClick={() => setActiveTab('deck')}
-          className={`thaana-pill cursor-pointer truncate rounded-xl px-1.5 sm:px-4 py-1.5 sm:py-2 text-center text-[11px] sm:text-xs font-semibold transition ${
+          className={`thaana-pill shrink-0 cursor-pointer whitespace-nowrap rounded-xl px-3 sm:px-4 py-1.5 sm:py-2 text-center text-[11px] sm:text-xs font-semibold transition ${
             activeTab === 'deck'
-              ? 'bg-[#0D6E6E] text-white dark:bg-[#2DD4BF] dark:text-[#0B161A]'
-              : 'border border-[#E4DCCE] bg-white text-[#52636A] dark:border-[#213840] dark:bg-[#132329] dark:text-[#9BB0B8]'
+              ? 'bg-[#0D6E6E] text-white shadow-xs dark:bg-[#2DD4BF] dark:text-[#0B161A]'
+              : 'border border-[#E4DCCE] bg-white text-[#52636A] hover:border-[#0D6E6E]/40 hover:bg-[#FAF7F2] hover:text-[#142126] dark:border-[#213840] dark:bg-[#132329] dark:text-[#9BB0B8] dark:hover:border-[#2DD4BF]/40 dark:hover:bg-[#1E3640] dark:hover:text-[#F1F5F9]'
           }`}
         >
           <span className="sm:hidden">
@@ -234,10 +269,10 @@ export function ReviewView({
         <button
           type="button"
           onClick={() => setActiveTab('known')}
-          className={`thaana-pill cursor-pointer truncate rounded-xl px-1.5 sm:px-4 py-1.5 sm:py-2 text-center text-[11px] sm:text-xs font-semibold transition ${
+          className={`thaana-pill shrink-0 cursor-pointer whitespace-nowrap rounded-xl px-3 sm:px-4 py-1.5 sm:py-2 text-center text-[11px] sm:text-xs font-semibold transition ${
             activeTab === 'known'
-              ? 'bg-[#0D6E6E] text-white dark:bg-[#2DD4BF] dark:text-[#0B161A]'
-              : 'border border-[#E4DCCE] bg-white text-[#52636A] dark:border-[#213840] dark:bg-[#132329] dark:text-[#9BB0B8]'
+              ? 'bg-[#0D6E6E] text-white shadow-xs dark:bg-[#2DD4BF] dark:text-[#0B161A]'
+              : 'border border-[#E4DCCE] bg-white text-[#52636A] hover:border-[#0D6E6E]/40 hover:bg-[#FAF7F2] hover:text-[#142126] dark:border-[#213840] dark:bg-[#132329] dark:text-[#9BB0B8] dark:hover:border-[#2DD4BF]/40 dark:hover:bg-[#1E3640] dark:hover:text-[#F1F5F9]'
           }`}
         >
           {t(`އެނގޭ (${knownIds.length})`, `Known (${knownIds.length})`, lang)}
@@ -245,13 +280,28 @@ export function ReviewView({
         <button
           type="button"
           onClick={() => setActiveTab('saved')}
-          className={`thaana-pill cursor-pointer truncate rounded-xl px-1.5 sm:px-4 py-1.5 sm:py-2 text-center text-[11px] sm:text-xs font-semibold transition ${
+          className={`thaana-pill shrink-0 cursor-pointer whitespace-nowrap rounded-xl px-3 sm:px-4 py-1.5 sm:py-2 text-center text-[11px] sm:text-xs font-semibold transition ${
             activeTab === 'saved'
-              ? 'bg-[#0D6E6E] text-white dark:bg-[#2DD4BF] dark:text-[#0B161A]'
-              : 'border border-[#E4DCCE] bg-white text-[#52636A] dark:border-[#213840] dark:bg-[#132329] dark:text-[#9BB0B8]'
+              ? 'bg-[#0D6E6E] text-white shadow-xs dark:bg-[#2DD4BF] dark:text-[#0B161A]'
+              : 'border border-[#E4DCCE] bg-white text-[#52636A] hover:border-[#0D6E6E]/40 hover:bg-[#FAF7F2] hover:text-[#142126] dark:border-[#213840] dark:bg-[#132329] dark:text-[#9BB0B8] dark:hover:border-[#2DD4BF]/40 dark:hover:bg-[#1E3640] dark:hover:text-[#F1F5F9]'
           }`}
         >
           {t(`ރައްކާ (${bookmarkIds.length})`, `Saved (${bookmarkIds.length})`, lang)}
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('decks')}
+          className={`thaana-pill shrink-0 cursor-pointer whitespace-nowrap rounded-xl px-3 sm:px-4 py-1.5 sm:py-2 text-center text-[11px] sm:text-xs font-semibold transition ${
+            activeTab === 'decks'
+              ? 'bg-[#0D6E6E] text-white shadow-xs dark:bg-[#2DD4BF] dark:text-[#0B161A]'
+              : 'border border-[#E4DCCE] bg-white text-[#52636A] hover:border-[#0D6E6E]/40 hover:bg-[#FAF7F2] hover:text-[#142126] dark:border-[#213840] dark:bg-[#132329] dark:text-[#9BB0B8] dark:hover:border-[#2DD4BF]/40 dark:hover:bg-[#1E3640] dark:hover:text-[#F1F5F9]'
+          }`}
+        >
+          {t(
+            `އަމިއްލަ ޑެކް (${customCollections.length})`,
+            `Custom Decks (${customCollections.length})`,
+            lang
+          )}
         </button>
       </div>
 
@@ -668,6 +718,38 @@ export function ReviewView({
             </>
           )}
         </section>
+      )}
+      {/* Custom Study Decks Manager (lazy-loaded) */}
+      {activeTab === 'decks' && (
+        <Suspense
+          fallback={
+            <div
+              aria-busy="true"
+              className="space-y-3 rounded-2xl border border-[#E4DCCE] bg-white p-5 dark:border-[#213840] dark:bg-[#132329]"
+            >
+              <div className="h-8 w-48 animate-pulse rounded-xl bg-[#E4DCCE]/70 dark:bg-[#213840]" />
+              <div className="h-28 w-full animate-pulse rounded-2xl bg-[#FAF7F2] dark:bg-[#182C33]" />
+            </div>
+          }
+        >
+          <CollectionsManager
+            collections={customCollections}
+            entriesById={entriesById}
+            lang={lang}
+            showRomanization={settings.showRomanization}
+            showEnglish={settings.showEnglish}
+            srsIds={srsIdSet}
+            activeDailyDecks={activeDailyDecks}
+            onEnsureEntries={onEnsureEntries}
+            onCreateCollection={onCreateCollection ?? NOOP}
+            onRenameCollection={onRenameCollection ?? NOOP}
+            onDeleteCollection={onDeleteCollection ?? NOOP}
+            onRemoveWord={onRemoveWordFromCollection ?? NOOP}
+            onInspectId={onInspectId}
+            onStudyInFsrs={onStudyCollectionInFsrs ?? NOOP}
+            onUseInDailyWords={onUseCollectionInDailyWords ?? NOOP}
+          />
+        </Suspense>
       )}
     </div>
   );

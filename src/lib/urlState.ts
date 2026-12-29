@@ -2,7 +2,7 @@ import type { CategoryTag } from '../types/dictionary.ts';
 import { CATEGORY_KEYS } from './labels.ts';
 
 export type NavTab = 'daily' | 'dictionary' | 'games' | 'review';
-export type GameTab = 'wordle' | 'clue' | 'quiz' | 'pathfinder';
+export type GameTab = 'wordle' | 'clue' | 'quiz' | 'pathfinder' | 'bee';
 export type DictMode = 'search' | 'reader';
 
 export interface AppUrlState {
@@ -12,10 +12,17 @@ export interface AppUrlState {
   cat: CategoryTag | '';
   game: GameTab;
   mode: DictMode;
+  deck: string | null;
 }
 
 const VALID_TABS = new Set<NavTab>(['daily', 'dictionary', 'games', 'review']);
-const VALID_GAMES = new Set<GameTab>(['wordle', 'clue', 'quiz', 'pathfinder']);
+const VALID_GAMES = new Set<GameTab>([
+  'wordle',
+  'clue',
+  'quiz',
+  'pathfinder',
+  'bee',
+]);
 const VALID_DICT_MODES = new Set<DictMode>(['search', 'reader']);
 const VALID_CATEGORIES = new Set<string>(CATEGORY_KEYS);
 
@@ -59,11 +66,17 @@ export function parseUrlState(search: string): AppUrlState {
     tab = 'games';
   }
 
-  return { tab, word, q, cat, game, mode };
+  const rawDeck = params.get('deck');
+  const deck = rawDeck && rawDeck.trim().length > 0 ? rawDeck.trim() : null;
+
+  return { tab, word, q, cat, game, mode, deck };
 }
 
 export function buildUrlSearch(
-  state: Omit<AppUrlState, 'mode'> & { mode?: DictMode }
+  state: Omit<AppUrlState, 'mode' | 'deck'> & {
+    mode?: DictMode;
+    deck?: string | null;
+  }
 ): string {
   const params = new URLSearchParams();
 
@@ -82,13 +95,19 @@ export function buildUrlSearch(
   if (state.tab === 'games' && state.game !== 'wordle') {
     params.set('game', state.game);
   }
+  if (state.deck && state.deck.trim().length > 0) {
+    params.set('deck', state.deck.trim());
+  }
 
   const encoded = params.toString();
   return encoded ? `?${encoded}` : '';
 }
 
 export function syncBrowserUrl(
-  state: Omit<AppUrlState, 'mode'> & { mode?: DictMode },
+  state: Omit<AppUrlState, 'mode' | 'deck'> & {
+    mode?: DictMode;
+    deck?: string | null;
+  },
   mode: 'push' | 'replace'
 ): void {
   if (typeof window === 'undefined' || !window.history) return;

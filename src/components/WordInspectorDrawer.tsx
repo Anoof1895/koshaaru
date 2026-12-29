@@ -1,12 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import {
   X,
   ArrowLeft,
   ArrowRight,
   BookMarked,
   CheckCircle2,
+  FileText,
   GitBranch,
   Languages,
+  Layers,
   Link2,
   Sparkles,
   Dices,
@@ -14,18 +16,31 @@ import {
   Star,
   Copy,
   Check,
+  Waypoints,
 } from 'lucide-react';
 import type { EntryDetailPayload } from '../hooks/useDictionary.ts';
 import { useOverlayDialog } from '../hooks/useOverlayDialog.ts';
 import type {
   CategoryTag,
   DictionaryEntry,
+  ThemeMode,
   UiLanguage,
 } from '../types/dictionary.ts';
+import type { CustomCollection } from '../lib/collections.ts';
+import { buildWordGraph, type WordGraphData } from '../lib/wordGraph.ts';
 import { getUiDirection, t } from '../lib/labels.ts';
 import { EnglishSummary } from './EnglishSummary.tsx';
 import { MetadataBadges } from './MetadataBadges.tsx';
 import { SenseText } from './SenseText.tsx';
+
+const WordWebCanvas = lazy(() =>
+  import('./WordWebCanvas.tsx').then((m) => ({ default: m.WordWebCanvas }))
+);
+const AddToDeckPicker = lazy(() =>
+  import('./CollectionsManager.tsx').then((m) => ({
+    default: m.AddToDeckPicker,
+  }))
+);
 
 interface Props {
   open: boolean;
@@ -34,11 +49,17 @@ interface Props {
   detail: EntryDetailPayload | null;
   headwordSet: Set<string>;
   lang: UiLanguage;
+  theme?: ThemeMode;
   showRomanization: boolean;
   showEnglish: boolean;
   knownIds: Set<number>;
   srsIds: Set<number>;
   bookmarkSet?: Set<number>;
+  customCollections?: CustomCollection[];
+  getWordWebData?: (
+    id: number,
+    maxNodes?: number
+  ) => Promise<WordGraphData | null>;
   onClose: () => void;
   onJumpToIndex: (index: number) => void;
   onInspectId: (id: number) => void;
@@ -46,6 +67,8 @@ interface Props {
   onAddToSrs: (id: number) => void;
   onToggleKnown: (id: number) => void;
   onToggleBookmark?: (id: number) => void;
+  onToggleWordInCollection?: (collectionId: string, entryId: number) => void;
+  onCreateCollectionAndAdd?: (name: string, entryId: number) => void;
   onToggleEnglish: (enabled: boolean) => void;
   onNextRandom: () => void;
   onShareEntry: (entry: DictionaryEntry) => void;
@@ -59,11 +82,14 @@ export function WordInspectorDrawer({
   detail,
   headwordSet,
   lang,
+  theme = 'light',
   showRomanization,
   showEnglish,
   knownIds,
   srsIds,
   bookmarkSet,
+  customCollections = [],
+  getWordWebData,
   onClose,
   onJumpToIndex,
   onInspectId,
@@ -71,6 +97,8 @@ export function WordInspectorDrawer({
   onAddToSrs,
   onToggleKnown,
   onToggleBookmark,
+  onToggleWordInCollection,
+  onCreateCollectionAndAdd,
   onToggleEnglish,
   onNextRandom,
   onShareEntry,
@@ -79,9 +107,20 @@ export function WordInspectorDrawer({
   const drawerRef = useRef<HTMLElement>(null);
   const [trailLabels, setTrailLabels] = useState<Record<number, string>>({});
   const [copied, setCopied] = useState(false);
+  const [viewMode, setViewMode] = useState<'details' | 'web'>('details');
+  const [workerGraph, setWorkerGraph] = useState<WordGraphData | null>(null);
+  const [deckPickerOpen, setDeckPickerOpen] = useState(false);
   const copyTimerRef = useRef<number | null>(null);
 
   useOverlayDialog(open, onClose, drawerRef);
+
+  useEffect(() => {
+    if (!open) {
+      setViewMode('details');
+      setDeckPickerOpen(false);
+      setWorkerGraph(null);
+    }
+  }, [open]);
 
   useEffect(() => {
     setCopied(false);
@@ -95,6 +134,38 @@ export function WordInspectorDrawer({
         [detail.entry.id]: detail.entry.headword,
       }));
     }
+  }, [detail]);
+
+  const entryId = detail?.entry?.id ?? null;
+
+  useEffect(() => {
+    if (!open || viewMode !== 'web' || entryId === null || !getWordWebData) {
+      return;
+    }
+    let cancelled = false;
+    void getWordWebData(entryId)
+      .then((graph) => {
+        if (!cancelled && graph) {
+          setWorkerGraph(graph);
+        }
+      })
+      .catch(() => {
+        // Fallback graph built directly from detail stays rendered
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, viewMode, entryId, getWordWebData]);
+
+  const fallbackGraph = useMemo(() => {
+    if (!detail?.entry) return null;
+    return buildWordGraph({
+      entry: detail.entry,
+      synonymEntries: detail.synonymEntries,
+      familyEntries: detail.familyEntries,
+      explicitBaseEntries: detail.explicitBaseEntries,
+      backlinkEntries: detail.backlinkEntries,
+    });
   }, [detail]);
 
   useEffect(() => {
@@ -111,6 +182,13 @@ export function WordInspectorDrawer({
   const isKnown = entry ? knownIds.has(entry.id) : false;
   const inSrs = entry ? srsIds.has(entry.id) : false;
   const isBookmarked = entry ? Boolean(bookmarkSet?.has(entry.id)) : false;
+  const inDeckCount = entry
+    ? customCollections.filter((col) => col.entryIds.includes(entry.id)).length
+    : 0;
+  const activeGraph =
+    workerGraph && entry && workerGraph.centerId === entry.id
+      ? workerGraph
+      : fallbackGraph;
   const textDir = getUiDirection(lang);
 
   const handleCopySummary = async () => {
@@ -238,6 +316,45 @@ export function WordInspectorDrawer({
           </div>
         )}
 
+        {/* Details | Word Web Segmented Bar */}
+        <div className="flex items-center justify-between gap-2 border-b border-[#E4DCCE]/80 bg-white/70 px-4 py-2 dark:border-[#213840] dark:bg-[#132329]/75">
+          <div
+            role="tablist"
+            aria-label={t('ދައްކާ ގޮތް', 'Inspector view mode', lang)}
+            dir={textDir}
+            className="grid w-full grid-cols-2 rounded-xl border border-[#E4DCCE] bg-[#FAF7F2] p-0.5 dark:border-[#213840] dark:bg-[#182C33]"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={viewMode === 'details'}
+              onClick={() => setViewMode('details')}
+              className={`inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-[10px] px-3 py-1.5 text-xs font-semibold transition ${
+                viewMode === 'details'
+                  ? 'bg-[#0D6E6E] text-white shadow-xs dark:bg-[#2DD4BF] dark:text-[#0B161A]'
+                  : 'text-[#52636A] hover:bg-[#F2ECE1] hover:text-[#142126] dark:text-[#9BB0B8] dark:hover:bg-[#1E3640] dark:hover:text-[#F1F5F9]'
+              }`}
+            >
+              <FileText className="h-3.5 w-3.5 shrink-0" />
+              <span>{t('ތަފްޞީލު', 'Details', lang)}</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={viewMode === 'web'}
+              onClick={() => setViewMode('web')}
+              className={`inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-[10px] px-3 py-1.5 text-xs font-semibold transition ${
+                viewMode === 'web'
+                  ? 'bg-[#0D6E6E] text-white shadow-xs dark:bg-[#2DD4BF] dark:text-[#0B161A]'
+                  : 'text-[#52636A] hover:bg-[#F2ECE1] hover:text-[#142126] dark:text-[#9BB0B8] dark:hover:bg-[#1E3640] dark:hover:text-[#F1F5F9]'
+              }`}
+            >
+              <Waypoints className="h-3.5 w-3.5 shrink-0" />
+              <span>{t('ބަސް ވިއުގަ', 'Word Web', lang)}</span>
+            </button>
+          </div>
+        </div>
+
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-6">
           {loading || !detail || !entry ? (
@@ -246,6 +363,26 @@ export function WordInspectorDrawer({
               <div className="h-24 w-full rounded-2xl bg-[#E4DCCE]/50 dark:bg-[#182C33]" />
               <div className="h-32 w-full rounded-2xl bg-[#E4DCCE]/40 dark:bg-[#182C33]" />
             </div>
+          ) : viewMode === 'web' ? (
+            <Suspense
+              fallback={
+                <div className="space-y-3 animate-pulse">
+                  <div className="h-11 w-full rounded-2xl bg-[#E4DCCE]/60 dark:bg-[#182C33]" />
+                  <div className="h-[360px] w-full rounded-2xl bg-[#E4DCCE]/40 dark:bg-[#132329]" />
+                </div>
+              }
+            >
+              {activeGraph && (
+                <WordWebCanvas
+                  graph={activeGraph}
+                  lang={lang}
+                  theme={theme}
+                  showRomanization={showRomanization}
+                  showEnglish={showEnglish}
+                  onSelectWordId={onInspectId}
+                />
+              )}
+            </Suspense>
           ) : (
             <div className="space-y-6">
               {/* Headword Hero */}
@@ -297,6 +434,31 @@ export function WordInspectorDrawer({
                             ? t('ރައްކާކުރެވިފައި', 'Saved', lang)
                             : t('ބުކްމާކް', 'Bookmark', lang)}
                         </span>
+                      </button>
+                    )}
+
+                    {onToggleWordInCollection && onCreateCollectionAndAdd && (
+                      <button
+                        type="button"
+                        onClick={() => setDeckPickerOpen(true)}
+                        className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+                          inDeckCount > 0
+                            ? 'border-[#0D6E6E]/45 bg-[#0D6E6E]/10 text-[#0D6E6E] hover:bg-[#0D6E6E]/18 dark:border-[#2DD4BF]/45 dark:bg-[#2DD4BF]/15 dark:text-[#2DD4BF] dark:hover:bg-[#2DD4BF]/25'
+                            : 'border-[#E4DCCE] bg-[#FAF7F2] text-[#52636A] hover:border-[#0D6E6E] hover:bg-[#F2ECE1] hover:text-[#0D6E6E] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#9BB0B8] dark:hover:border-[#2DD4BF] dark:hover:bg-[#1E3640] dark:hover:text-[#2DD4BF]'
+                        }`}
+                      >
+                        <Layers className="h-3.5 w-3.5 shrink-0" />
+                        <span dir={textDir}>
+                          {t('ޑެކަށް ލާ', 'Add to Deck', lang)}
+                        </span>
+                        {inDeckCount > 0 && (
+                          <span
+                            dir="ltr"
+                            className="rounded-full bg-[#0D6E6E] px-1.5 py-0.2 font-mono text-[10px] font-bold text-white dark:bg-[#2DD4BF] dark:text-[#0B161A]"
+                          >
+                            {inDeckCount}
+                          </span>
+                        )}
                       </button>
                     )}
 
@@ -602,6 +764,25 @@ export function WordInspectorDrawer({
           </button>
         </div>
       </aside>
+
+      {deckPickerOpen &&
+        entry &&
+        onToggleWordInCollection &&
+        onCreateCollectionAndAdd && (
+          <Suspense fallback={null}>
+            <AddToDeckPicker
+              open={deckPickerOpen}
+              entry={entry}
+              collections={customCollections}
+              lang={lang}
+              showRomanization={showRomanization}
+              showEnglish={showEnglish}
+              onClose={() => setDeckPickerOpen(false)}
+              onToggleWord={onToggleWordInCollection}
+              onCreateAndAdd={onCreateCollectionAndAdd}
+            />
+          </Suspense>
+        )}
     </div>
   );
 }

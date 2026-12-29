@@ -101,5 +101,13 @@ describe('Daily Words Queue, Topic Study Decks & Swapping', () => {
 
     expect(reconciled.assignedIds[0]).toBe(1); // completed word kept
     expect(reconciled.assignedIds.slice(1).every((id) => maritimePool.includes(id))).toBe(true);
+
+    // Custom study deck pool resolution
+    const customPool = buildActiveCandidatePool(
+      mockPools,
+      ['custom:deck_sea'],
+      [{ id: 'deck_sea', entryIds: [901, 902, 903] }]
+    );
+    expect(customPool).toEqual([901, 902, 903]);
   });
 });

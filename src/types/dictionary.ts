@@ -139,7 +139,8 @@ export type ThemeMode = 'light' | 'dark';
 export type DailyTarget = 1 | 3 | 5;
 export type CoreDeckKey = 'curated' | 'honorific' | 'dialect' | 'figurative' | 'proverb';
 export type TopicDeckKey = `topic:${CategoryTag}`;
-export type DeckKey = CoreDeckKey | TopicDeckKey;
+export type CustomDeckKey = `custom:${string}`;
+export type DeckKey = CoreDeckKey | TopicDeckKey | CustomDeckKey;
 
 export interface UserSettings {
   dailyTarget: DailyTarget;

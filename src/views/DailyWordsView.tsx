@@ -11,6 +11,7 @@ import {
   ChevronDown,
   ChevronUp,
   HelpCircle,
+  Layers,
   Star,
 } from 'lucide-react';
 import type {
@@ -20,6 +21,7 @@ import type {
   DictionaryEntry,
   UserSettings,
 } from '../types/dictionary.ts';
+import type { CustomCollection } from '../lib/collections.ts';
 import type { DailyProgressState } from '../lib/dailyQueue.ts';
 import {
   CATEGORY_KEYS,
@@ -27,10 +29,12 @@ import {
   CORE_DECK_KEYS,
   DECK_LABELS,
   categoryToDeckKey,
+  customToDeckKey,
   formatBiLabel,
   formatCount,
   getDeckBiLabel,
   getUiDirection,
+  isCustomDeckKey,
   isTopicDeckKey,
   t,
 } from '../lib/labels.ts';
@@ -46,6 +50,7 @@ interface Props {
   familyLookup: Record<number, DictionaryEntry>;
   headwordSet: Set<string>;
   categoryPools?: Record<CategoryTag, number[]>;
+  customCollections?: CustomCollection[];
   loading: boolean;
   onChangeTarget: (target: DailyTarget) => void;
   onToggleDeck: (deck: DeckKey) => void;
@@ -68,6 +73,7 @@ export function DailyWordsView({
   familyLookup,
   headwordSet,
   categoryPools,
+  customCollections = [],
   loading,
   onChangeTarget,
   onToggleDeck,
@@ -85,6 +91,9 @@ export function DailyWordsView({
   const textDir = getUiDirection(lang);
   const [expandedFamilies, setExpandedFamilies] = useState<Record<number, boolean>>({});
   const hasActiveTopicDecks = settings.activeDecks.some((d) => isTopicDeckKey(d));
+  const hasActiveCustomDecks = settings.activeDecks.some((d) =>
+    isCustomDeckKey(d)
+  );
   const [showTopicDecks, setShowTopicDecks] = useState<boolean>(() =>
     hasActiveTopicDecks
       ? true
@@ -102,10 +111,73 @@ export function DailyWordsView({
   const streak = progress?.streakCount ?? 0;
 
   const primaryDeck = settings.activeDecks[0] ?? 'curated';
-  const primaryDeckLabel = formatBiLabel(getDeckBiLabel(primaryDeck), lang)
+  const primaryDeckLabel = formatBiLabel(
+    getDeckBiLabel(primaryDeck, customCollections),
+    lang
+  )
     .replace(/\s*\([^)]*\)\s*$/, '')
     .trim();
   const extraDeckCount = Math.max(0, settings.activeDecks.length - 1);
+
+  const selectableCustomCollections = customCollections.filter(
+    (c) => c.entryIds.length > 0
+  );
+
+  const customDecksStrip =
+    selectableCustomCollections.length > 0 ? (
+      <div className="rounded-2xl border border-[#E4DCCE]/80 bg-[#FAF7F2]/80 p-3 dark:border-[#213840] dark:bg-[#0F1E24]">
+        <div
+          dir={textDir}
+          className="mb-2 flex items-center justify-between gap-2 text-[11px] font-semibold text-[#52636A] dark:text-[#9BB0B8]"
+        >
+          <span className="inline-flex items-center gap-1.5">
+            <Layers className="h-3.5 w-3.5 shrink-0 text-[#0D6E6E] dark:text-[#2DD4BF]" />
+            <span>{t('އަމިއްލަ ބަސް ޑެކްތައް:', 'Your Custom Decks:', lang)}</span>
+          </span>
+          {hasActiveCustomDecks && (
+            <button
+              type="button"
+              onClick={() => onToggleDeck('curated')}
+              className="shrink-0 cursor-pointer text-[#D95D39] hover:underline dark:text-[#FB923C]"
+            >
+              {t('މައިގަނޑު ރަދީފަށް ބަދަލުކުރޭ', 'Reset to Core Curated', lang)}
+            </button>
+          )}
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {selectableCustomCollections.map((col) => {
+            const deckKey = customToDeckKey(col.id);
+            const active = settings.activeDecks.includes(deckKey);
+            return (
+              <button
+                key={deckKey}
+                type="button"
+                aria-pressed={active}
+                onClick={() => onToggleDeck(deckKey)}
+                className={`thaana-pill inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-2.5 py-1 text-xs font-semibold transition ${
+                  active
+                    ? 'border-[#D95D39] bg-[#D95D39] text-white shadow-xs dark:border-[#FB923C] dark:bg-[#FB923C] dark:text-[#0B161A]'
+                    : 'border-[#E4DCCE] bg-white text-[#142126] hover:border-[#0D6E6E]/50 hover:bg-[#F2ECE1] dark:border-[#213840] dark:bg-[#132329] dark:text-[#F1F5F9] dark:hover:border-[#2DD4BF]/50 dark:hover:bg-[#1E3640]'
+                }`}
+              >
+                <Layers className="h-3.5 w-3.5 shrink-0" />
+                <span className="max-w-[160px] truncate">{col.name}</span>
+                <span
+                  dir="ltr"
+                  className={`rounded-full px-1.5 py-0.2 font-mono text-[10px] ${
+                    active
+                      ? 'bg-white/20 text-white dark:bg-[#0B161A]/20 dark:text-[#0B161A]'
+                      : 'bg-[#F2ECE1] text-[#52636A] dark:bg-[#182C33] dark:text-[#9BB0B8]'
+                  }`}
+                >
+                  {col.entryIds.length}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    ) : null;
 
   useEffect(() => {
     if (dailyEntries.length > 0 && Object.keys(expandedFamilies).length === 0) {
@@ -233,7 +305,7 @@ export function DailyWordsView({
             aria-expanded={mobileDecksOpen}
             onClick={() => setMobileDecksOpen((v) => !v)}
             className={`inline-flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition ${
-              mobileDecksOpen || hasActiveTopicDecks
+              mobileDecksOpen || hasActiveTopicDecks || hasActiveCustomDecks
                 ? 'border-[#0D6E6E] bg-[#0D6E6E]/10 text-[#0D6E6E] dark:border-[#2DD4BF] dark:bg-[#2DD4BF]/15 dark:text-[#2DD4BF]'
                 : 'border-[#E4DCCE] bg-[#FAF7F2] text-[#142126] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#F1F5F9]'
             }`}
@@ -320,6 +392,7 @@ export function DailyWordsView({
                 );
               })}
             </div>
+            {customDecksStrip}
             {topicDecksGrid}
           </div>
         )}
@@ -473,6 +546,9 @@ export function DailyWordsView({
               <span>{t('އައު ބަސްތަކެއް ގެނޭ', 'Shuffle Unstudied', lang)}</span>
             </button>
           </div>
+
+          {/* Selectable Custom Study Decks */}
+          {customDecksStrip}
 
           {/* Selectable Topic Study Decks Grid */}
           {showTopicDecks && topicDecksGrid}

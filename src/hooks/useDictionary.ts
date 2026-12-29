@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { PassageAnalysisResult } from '../lib/dhivehiMorph.ts';
 import type { PathfinderPuzzle, PathfinderStepInfo } from '../lib/pathfinder.ts';
+import type { WordGraphData } from '../lib/wordGraph.ts';
+import type { SpellingBeeHive } from '../lib/spellingBee.ts';
 import type {
   DictionaryEntry,
   GamePools,
@@ -198,6 +200,25 @@ export function useDictionary() {
     []
   );
 
+  const getWordWebData = useCallback(
+    (id: number, maxNodes?: number) =>
+      callWorker<WordGraphData | null>('getWordWebData', {
+        id,
+        maxNodes,
+      }),
+    []
+  );
+
+  const getSpellingBeeHive = useCallback(
+    (options: { dateKey: string; practice: boolean; seed?: number }) =>
+      callWorker<SpellingBeeHive | null>('getSpellingBeeHive', {
+        dateKey: options.dateKey,
+        practice: options.practice,
+        seed: options.seed,
+      }),
+    []
+  );
+
   return {
     ready,
     error,
@@ -214,5 +235,7 @@ export function useDictionary() {
     analyzePassage,
     getPathfinderPuzzle,
     getPathfinderStep,
+    getWordWebData,
+    getSpellingBeeHive,
   };
 }

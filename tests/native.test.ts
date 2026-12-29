@@ -63,6 +63,29 @@ describe('Native Mobile UX & Capacitor Bridge Helpers', () => {
         activeTab: 'daily',
       })
     ).toBe('exit-app');
+
+    // Progress & Shared Deck modals close before Settings and Drawer
+    expect(
+      resolveBackButtonAction({
+        hasShareModal: false,
+        hasSharedDeckModal: true,
+        hasProgressModal: true,
+        hasSettingsModal: true,
+        hasInspectorDrawer: true,
+        activeTab: 'review',
+      })
+    ).toBe('close-shared-deck');
+
+    expect(
+      resolveBackButtonAction({
+        hasShareModal: false,
+        hasSharedDeckModal: false,
+        hasProgressModal: true,
+        hasSettingsModal: true,
+        hasInspectorDrawer: true,
+        activeTab: 'review',
+      })
+    ).toBe('close-progress');
   });
 
   it('parses and clamps 24-hour reminder time strings cleanly', () => {
