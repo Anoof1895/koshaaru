@@ -150,6 +150,19 @@ const FILI_ROMAN = {
   'ް': '',
 };
 
+function resolveEffectiveFili(rawFili) {
+  if (!rawFili || rawFili.length === 1) return rawFili;
+  if (rawFili.includes('ް')) return 'ް';
+  const chars = [...rawFili].filter((c) => FILI_SET.has(c));
+  if (chars.length === 0) return '';
+  const unique = [...new Set(chars)];
+  if (unique.length === 1) return unique[0];
+  // When stray abafili ('ަ') is doubled with a more specific vowel (e.g. ހަޮސްޕިޓަލު, ލަޯބޮޑު), prefer the specific vowel
+  const nonAbafili = unique.filter((c) => c !== 'ަ');
+  if (nonAbafili.length === 1) return nonAbafili[0];
+  return chars[0];
+}
+
 export function romanizeThaana(text) {
   const words = text.trim().split(/\s+/);
   const outWords = [];
@@ -157,43 +170,83 @@ export function romanizeThaana(text) {
   for (const word of words) {
     const graphemes = segmentGraphemes(word);
     let out = '';
+    let prevFili = '';
+
     for (let i = 0; i < graphemes.length; i++) {
-      const { base, fili } = splitGrapheme(graphemes[i]);
-      if (!CONSONANT_SET.has(base)) {
-        out += graphemes[i];
+      const g = graphemes[i];
+      if (g === 'ﷲ') {
+        out += out.length > 0 && /[au]$/.test(out) ? 'llah' : 'allah';
+        prevFili = '';
         continue;
       }
 
+      const { base, fili: rawFili } = splitGrapheme(g);
+      if (!CONSONANT_SET.has(base)) {
+        // Ignore stray standalone Thaana fili (source typos like leading ި or ް)
+        if (![...g].every((ch) => FILI_SET.has(ch))) {
+          out += g;
+          prevFili = '';
+        }
+        continue;
+      }
+
+      const fili = resolveEffectiveFili(rawFili);
+      const next = graphemes[i + 1];
+      const nextBase = next ? splitGrapheme(next).base : '';
+      const hasNextThaanaConsonant = Boolean(next && CONSONANT_SET.has(nextBase));
+
       if (fili === 'ް') {
         if (base === 'އ') {
-          // Geminates next consonant or acts as soft glottal 'h' at end
-          const next = graphemes[i + 1];
-          if (next) {
-            const nextBase = splitGrapheme(next).base;
+          // Geminates next Thaana consonant (except silent vowel carriers), or acts as glottal 'h'
+          if (hasNextThaanaConsonant) {
             const nextRom = CONSONANT_ROMAN[nextBase];
             if (nextRom) {
               out += nextRom[0];
+              prevFili = fili;
               continue;
             }
           }
           out += 'h';
+          prevFili = fili;
           continue;
         }
-        if (base === 'ށ' && i === graphemes.length - 1) {
+        if (base === 'ށ') {
+          // Shaviyani sukun is always glottal /h/ (never 'sh'), both medially and word-finally
           out += 'h';
+          prevFili = fili;
           continue;
         }
-        if (base === 'ތ' && i === graphemes.length - 1) {
-          out += 'iy';
+        if (base === 'ތ') {
+          // Thaa sukun geminates before another ތ (e.g. harakaaththeri, aththila);
+          // otherwise it is a palatal offglide ('y' after i/ee/ey, 'iy' after other vowels)
+          if (hasNextThaanaConsonant && nextBase === 'ތ') {
+            out += 'th';
+          } else if (prevFili === 'ި' || prevFili === 'ީ' || prevFili === 'ޭ') {
+            out += 'y';
+          } else {
+            out += 'iy';
+          }
+          prevFili = fili;
           continue;
         }
         out += CONSONANT_ROMAN[base] ?? '';
+        prevFili = fili;
         continue;
       }
 
       const cRom = CONSONANT_ROMAN[base] ?? '';
       const fRom = FILI_ROMAN[fili] ?? '';
+
+      // Insert apostrophe for vowel-carrier hiatus when adjacent vowels would collide into a false long vowel
+      if ((base === 'އ' || base === 'ޢ') && fRom && out.length > 0) {
+        const lastChar = out[out.length - 1];
+        if (lastChar === fRom[0] || (lastChar === 'o' && fRom[0] === 'a')) {
+          out += "'";
+        }
+      }
+
       out += cRom + fRom;
+      prevFili = fili;
     }
     outWords.push(out);
   }
@@ -204,6 +257,7 @@ export function romanizeThaana(text) {
 export function normalizeLatinQuery(input) {
   return input
     .toLowerCase()
+    .replace(/['’]/g, '')
     .replace(/[^a-z\s]/g, ' ')
     .replace(/dh/g, 'd')
     .replace(/th/g, 't')

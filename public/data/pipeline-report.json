@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-01T15:08:28.156Z",
+  "generatedAt": "2026-12-29T05:46:18.979Z",
   "rawEntryCount": 38778,
   "canonicalEntryCount": 38719,
   "mergedDuplicateGroups": 59,
@@ -37,30 +37,30 @@
   "wordle4AnswerCount": 6117,
   "wordle4ValidCount": 8547,
   "clueChallengeCount": 1469,
-  "englishTranslatedCount": 38712,
-  "englishCoveragePct": 99.98,
+  "englishTranslatedCount": 38719,
+  "englishCoveragePct": 100,
   "englishSources": {
     "autoLetter": 38,
-    "polish": 30997,
+    "polish": 31004,
     "draft": 0,
     "synonymPropagated": 7677
   },
-  "categorizedEntryCount": 18308,
-  "categorizedCoveragePct": 47.28,
-  "dualCategoryEntryCount": 2087,
+  "categorizedEntryCount": 18348,
+  "categorizedCoveragePct": 47.39,
+  "dualCategoryEntryCount": 2106,
   "categoryCounts": {
     "maritime": 1463,
-    "marine": 1923,
-    "flora": 3010,
-    "food": 1334,
-    "weather": 895,
-    "wildlife": 1267,
-    "body_health": 2272,
-    "culture_religion": 1667,
-    "arts_games": 953,
-    "home_crafts": 2699,
-    "clothing": 1121,
-    "people_emotions": 1791
+    "marine": 1932,
+    "flora": 3037,
+    "food": 1336,
+    "weather": 892,
+    "wildlife": 1265,
+    "body_health": 2285,
+    "culture_religion": 1675,
+    "arts_games": 958,
+    "home_crafts": 2697,
+    "clothing": 1118,
+    "people_emotions": 1796
   },
-  "corpusHash": "54346a2a1713fe42"
+  "corpusHash": "b113b735cd9eb0e2"
 }

@@ -367,7 +367,12 @@ export function applyLettersAndSynonymPropagation(entries, rawTranslations) {
           ? `${DIALECT_DISPLAY[dialects[0]]}: `
           : '';
       let enMeaning = best.enMeaning || best.enGloss;
-      if (dialectPrefix && !enMeaning.toLowerCase().includes(dialects[0])) {
+      if (dialectPrefix) {
+        // Strip any inherited dialect prefix from the target before applying this entry's own dialect prefix
+        enMeaning = enMeaning.replace(
+          /^(?:Addu|Fuvahmulah|Huvadhoo|Laamu|Lhaviyani|Northern)\s+dialect:\s*|^Archaic\s+Dhivehi:\s*/i,
+          ''
+        );
         enMeaning = `${dialectPrefix}${enMeaning}`;
       }
       if (enMeaning.length > 220) {

@@ -28,6 +28,40 @@ describe('Thaana linguistic utilities', () => {
     expect(romanizeThaana('ދިވެހި')).toBe('dhivehi');
     expect(normalizeLatinQuery('loabi')).toBe(normalizeLatinQuery('lobi'));
     expect(normalizeLatinQuery('dhivehi')).toBe(normalizeLatinQuery('divehi'));
+
+    // Shaviyani sukun (ށް) is always 'h' (never 'sh'), both medially and word-finally
+    expect(romanizeThaana('ރަށް')).toBe('rah');
+    expect(romanizeThaana('ރަށްވެހި')).toBe('rahvehi');
+    expect(romanizeThaana('ކޮށްލުން')).toBe('kohlun');
+    expect(romanizeThaana('ބަށްބަށް')).toBe('bahbah');
+    expect(romanizeThaana('ބުޑުފަށްގަނޑު (ބަޑިފަށް)')).toBe('budufahgandu (badifah)');
+
+    // Thaa sukun (ތް): 'y' after i/ee/ey, 'th' before ތ, 'iy' otherwise
+    expect(romanizeThaana('ހިތް')).toBe('hiy');
+    expect(romanizeThaana('މިސްކިތް')).toBe('miskiy');
+    expect(romanizeThaana('ހިތްވަރު')).toBe('hiyvaru');
+    expect(romanizeThaana('ހިތްހަމަޖެހުން')).toBe('hiyhamajehun');
+    expect(romanizeThaana('ބަތް')).toBe('baiy');
+    expect(romanizeThaana('ބަތްޕެން')).toBe('baiypen');
+    expect(romanizeThaana('ރަތްމަސް')).toBe('raiymas');
+    expect(romanizeThaana('ހަރަކާތްތެރި')).toBe('harakaaththeri');
+    expect(romanizeThaana('އަތްތިލަ')).toBe('aththila');
+    expect(romanizeThaana('ހިތްހިތެކޯތް!')).toBe('hiyhithekoaiy!');
+
+    // Vowel hiatus separation avoids triple/quadruple vowels and false long vowels
+    expect(romanizeThaana('ތަބީޢީ')).toBe("thabee'ee");
+    expect(romanizeThaana('ހީއެރުން')).toBe("hee'erun");
+    expect(romanizeThaana('ނުވާނެއެވެ.')).toBe("nuvaane'eve.");
+    expect(romanizeThaana('ކަޅޮއަލަ')).toBe("kalho'ala");
+    expect(normalizeLatinQuery("thabee'ee")).toBe(normalizeLatinQuery('thabee'));
+    expect(normalizeLatinQuery("thabee'ee")).toBe(normalizeLatinQuery('thabeeee'));
+
+    // Special Arabic ligature ﷲ and malformed double/leading fili resilience
+    expect(romanizeThaana('ﷲ')).toBe('allah');
+    expect(romanizeThaana('ކަޢުބަތުﷲ ގެފުޅު')).toBe('kaubathullah gefulhu');
+    expect(romanizeThaana('ﷲއަށްޓަކައި')).toBe('allahahtakai');
+    expect(romanizeThaana('ހަޮސްޕިޓަލު')).toBe('hospitalu');
+    expect(romanizeThaana('ިނިއަފައް')).toBe('niafah');
   });
 
   it('converts phonetic Latin text to Thaana IME', () => {
