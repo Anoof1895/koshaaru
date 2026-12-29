@@ -3,6 +3,8 @@ import type { DictionaryEntry } from '../src/types/dictionary.ts';
 import {
   buildWordGraph,
   buildWordGraphFromCorpus,
+  computePinchTransform,
+  zoomTransformAroundPoint,
 } from '../src/lib/wordGraph.ts';
 
 function makeEntry(
@@ -433,6 +435,141 @@ describe('Word Web Graph Engine (wordGraph.ts)', () => {
       synonym: 1,
       family: 1,
       backlink: 0,
+    });
+  });
+
+  describe('Pinch & Cursor-Anchored Zoom Helpers', () => {
+    it('zoomTransformAroundPoint keeps the anchored world point fixed under viewPoint and clamps scale', () => {
+      const initial = { x: 10, y: -20, scale: 1 };
+      const anchor = { x: 110, y: 80 };
+
+      // World point under anchor before zoom: ((110 - 10)/1, (80 - (-20))/1) = (100, 100)
+      const zoomedIn = zoomTransformAroundPoint(initial, 2, anchor, 0.45, 2.4);
+      expect(zoomedIn.scale).toBe(2);
+      expect(zoomedIn.x).toBeCloseTo(-90, 6);
+      expect(zoomedIn.y).toBeCloseTo(-120, 6);
+      // Verify anchored world point (100, 100) still maps to anchor (110, 80)
+      expect(zoomedIn.x + 100 * zoomedIn.scale).toBeCloseTo(anchor.x, 6);
+      expect(zoomedIn.y + 100 * zoomedIn.scale).toBeCloseTo(anchor.y, 6);
+
+      // Clamping at maxScale
+      const clampedMax = zoomTransformAroundPoint(initial, 5, anchor, 0.45, 2.4);
+      expect(clampedMax.scale).toBe(2.4);
+      expect(clampedMax.x + 100 * clampedMax.scale).toBeCloseTo(anchor.x, 6);
+      expect(clampedMax.y + 100 * clampedMax.scale).toBeCloseTo(anchor.y, 6);
+
+      // Clamping at minScale
+      const clampedMin = zoomTransformAroundPoint(initial, 0.1, anchor, 0.45, 2.4);
+      expect(clampedMin.scale).toBe(0.45);
+      expect(clampedMin.x + 100 * clampedMin.scale).toBeCloseTo(anchor.x, 6);
+      expect(clampedMin.y + 100 * clampedMin.scale).toBeCloseTo(anchor.y, 6);
+
+      // No drift when already at maxScale and attempting to zoom further
+      const noDrift = zoomTransformAroundPoint(clampedMax, 4, anchor, 0.45, 2.4);
+      expect(noDrift).toEqual(clampedMax);
+    });
+
+    it('computePinchTransform scales around pinch midpoint with simultaneous two-finger pan', () => {
+      const initial = { x: 20, y: -10, scale: 1 };
+      // Previous two fingers centered at (50, 30) with distance 100
+      const prevP1 = { x: 0, y: 30 };
+      const prevP2 = { x: 100, y: 30 };
+      // Next two fingers spread to distance 200 (2x zoom) AND shifted +30x, -15y -> midpoint (80, 15)
+      const nextP1 = { x: -20, y: 15 };
+      const nextP2 = { x: 180, y: 15 };
+
+      const result = computePinchTransform(
+        initial,
+        prevP1,
+        prevP2,
+        nextP1,
+        nextP2,
+        0.45,
+        2.4
+      );
+
+      expect(result.scale).toBeCloseTo(2, 6);
+
+      // World point originally under prevMid (50, 30): wx = 30, wy = 40
+      const wx = (50 - initial.x) / initial.scale;
+      const wy = (30 - initial.y) / initial.scale;
+      // After pinch+pan, that exact world point must sit under nextMid (80, 15)
+      expect(result.x + wx * result.scale).toBeCloseTo(80, 6);
+      expect(result.y + wy * result.scale).toBeCloseTo(15, 6);
+    });
+
+    it('computePinchTransform clamps scale cleanly while preserving two-finger pan', () => {
+      const initial = { x: 0, y: 0, scale: 2 };
+      const prevP1 = { x: -50, y: 0 };
+      const prevP2 = { x: 50, y: 0 };
+      // 3x finger spread (would be scale 6 -> clamped to 2.4) + pan (+25, -10)
+      const nextP1 = { x: -125, y: -10 };
+      const nextP2 = { x: 175, y: -10 };
+
+      const clamped = computePinchTransform(
+        initial,
+        prevP1,
+        prevP2,
+        nextP1,
+        nextP2,
+        0.45,
+        2.4
+      );
+      expect(clamped.scale).toBe(2.4);
+      // World point under prevMid (0, 0) was (0, 0), so after pan it maps to nextMid (25, -10)
+      expect(clamped.x).toBeCloseTo(25, 6);
+      expect(clamped.y).toBeCloseTo(-10, 6);
+
+      // Pinch-in below minScale clamps to 0.45
+      const clampedMin = computePinchTransform(
+        { x: 0, y: 0, scale: 0.5 },
+        { x: -100, y: 0 },
+        { x: 100, y: 0 },
+        { x: -10, y: 20 },
+        { x: 10, y: 20 },
+        0.45,
+        2.4
+      );
+      expect(clampedMin.scale).toBe(0.45);
+      expect(clampedMin.x).toBeCloseTo(0, 6);
+      expect(clampedMin.y).toBeCloseTo(20, 6);
+    });
+
+    it('computePinchTransform guards safely against zero finger distance without NaN', () => {
+      const initial = { x: 15, y: -5, scale: 1.2 };
+      // Zero previous distance
+      const resZeroPrev = computePinchTransform(
+        initial,
+        { x: 40, y: 40 },
+        { x: 40, y: 40 },
+        { x: 50, y: 60 },
+        { x: 70, y: 60 },
+        0.45,
+        2.4
+      );
+      expect(Number.isFinite(resZeroPrev.x)).toBe(true);
+      expect(Number.isFinite(resZeroPrev.y)).toBe(true);
+      expect(resZeroPrev.scale).toBe(1.2);
+      // Midpoint moved from (40, 40) to (60, 60) -> pure pan (+20, +20)
+      expect(resZeroPrev.x).toBeCloseTo(35, 6);
+      expect(resZeroPrev.y).toBeCloseTo(15, 6);
+
+      // Zero next distance
+      const resZeroNext = computePinchTransform(
+        initial,
+        { x: 0, y: 0 },
+        { x: 100, y: 0 },
+        { x: 60, y: 10 },
+        { x: 60, y: 10 },
+        0.45,
+        2.4
+      );
+      expect(Number.isFinite(resZeroNext.x)).toBe(true);
+      expect(Number.isFinite(resZeroNext.y)).toBe(true);
+      expect(resZeroNext.scale).toBe(1.2);
+      // Midpoint moved from (50, 0) to (60, 10) -> pure pan (+10, +10)
+      expect(resZeroNext.x).toBeCloseTo(25, 6);
+      expect(resZeroNext.y).toBeCloseTo(5, 6);
     });
   });
 });

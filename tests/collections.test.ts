@@ -16,6 +16,10 @@ import {
   toggleWordInCollection,
   type CustomCollection,
 } from '../src/lib/collections.ts';
+import {
+  INLINE_DECK_SEARCH_THRESHOLD,
+  filterDeckEntryIds,
+} from '../src/components/CollectionsManager.tsx';
 import type { DictionaryEntry } from '../src/types/dictionary.ts';
 
 function makeEntry(overrides: Partial<DictionaryEntry> & { id: number; headword: string }): DictionaryEntry {
@@ -280,5 +284,31 @@ describe('printable flashcard HTML export', () => {
     expect(htmlDv).toContain('<html lang="dv">');
     expect(htmlDv).toContain('dir="rtl"');
     expect(htmlDv).not.toContain('\u07b1');
+  });
+});
+
+describe('inline deck word search filtering', () => {
+  const entriesById: Record<number, DictionaryEntry> = {
+    1: makeEntry({ id: 1, headword: 'ދޯނި', romanized: 'dhoni', enGloss: 'Maldivian boat' }),
+    2: makeEntry({ id: 2, headword: 'ކަނޑު', romanized: 'kandu', enGloss: 'sea, ocean' }),
+    3: makeEntry({ id: 3, headword: 'ފަރު', romanized: 'faru', enGloss: 'coral reef' }),
+    4: makeEntry({ id: 4, headword: 'މަސް', romanized: 'mas', enGloss: 'fish', enMeaning: 'skipjack tuna' }),
+    5: makeEntry({ id: 5, headword: 'ވައި', romanized: 'vai', enGloss: 'wind' }),
+    6: makeEntry({ id: 6, headword: 'ރާޅު', romanized: 'raalhu', enGloss: 'wave, surf' }),
+  };
+  const allIds = [1, 2, 3, 4, 5, 6, 999];
+
+  it('uses threshold of 6 and returns all IDs when query is blank', () => {
+    expect(INLINE_DECK_SEARCH_THRESHOLD).toBe(6);
+    expect(filterDeckEntryIds(allIds, entriesById, '')).toEqual(allIds);
+    expect(filterDeckEntryIds(allIds, entriesById, '   ')).toEqual(allIds);
+  });
+
+  it('filters by Thaana headword, romanization, English gloss, and English meaning', () => {
+    expect(filterDeckEntryIds(allIds, entriesById, 'ކަނޑު')).toEqual([2]);
+    expect(filterDeckEntryIds(allIds, entriesById, 'RAALHU')).toEqual([6]);
+    expect(filterDeckEntryIds(allIds, entriesById, 'reef')).toEqual([3]);
+    expect(filterDeckEntryIds(allIds, entriesById, 'tuna')).toEqual([4]);
+    expect(filterDeckEntryIds(allIds, entriesById, 'nomatchxyz')).toEqual([]);
   });
 });

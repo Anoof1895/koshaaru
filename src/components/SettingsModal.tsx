@@ -165,6 +165,10 @@ export function SettingsModal({
           ? err.message
           : t('ފައިލް ކިޔުމުގައި މައްސަލައެއް', 'Invalid backup file', lang)
       );
+    } finally {
+      if (fileRef.current) {
+        fileRef.current.value = '';
+      }
     }
   };
 
@@ -194,7 +198,7 @@ export function SettingsModal({
             type="button"
             onClick={onClose}
             aria-label="Close settings"
-            className="cursor-pointer rounded-xl p-1.5 text-[#52636A] hover:bg-[#F2ECE1] dark:text-[#9BB0B8] dark:hover:bg-[#182C33]"
+            className="cursor-pointer rounded-xl p-1.5 text-[#52636A] transition hover:bg-[#F2ECE1] dark:text-[#9BB0B8] dark:hover:bg-[#1E3640]"
           >
             <X className="h-5 w-5" />
           </button>
@@ -218,7 +222,7 @@ export function SettingsModal({
                   className={`cursor-pointer rounded-xl border py-2.5 text-sm font-bold transition ${
                     settings.dailyTarget === num
                       ? 'border-[#0D6E6E] bg-[#0D6E6E] text-white dark:border-[#2DD4BF] dark:bg-[#2DD4BF] dark:text-[#0B161A]'
-                      : 'border-[#E4DCCE] bg-white text-[#142126] hover:bg-[#F2ECE1] dark:border-[#213840] dark:bg-[#132329] dark:text-[#F1F5F9] dark:hover:bg-[#182C33]'
+                      : 'border-[#E4DCCE] bg-white text-[#142126] hover:bg-[#F2ECE1] dark:border-[#213840] dark:bg-[#132329] dark:text-[#F1F5F9] dark:hover:bg-[#1E3640]'
                   }`}
                 >
                   {lang === 'en' ? formatCount(num, 'word') : `${num} ބަސް`}
@@ -246,7 +250,7 @@ export function SettingsModal({
                     className={`thaana-pill cursor-pointer rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
                       active
                         ? 'border-[#0D6E6E] bg-[#0D6E6E]/12 text-[#0D6E6E] dark:border-[#2DD4BF] dark:bg-[#2DD4BF]/15 dark:text-[#2DD4BF]'
-                        : 'border-[#E4DCCE] bg-white text-[#52636A] dark:border-[#213840] dark:bg-[#132329] dark:text-[#9BB0B8]'
+                        : 'border-[#E4DCCE] bg-white text-[#52636A] hover:border-[#0D6E6E]/45 hover:bg-[#F2ECE1] hover:text-[#142126] dark:border-[#213840] dark:bg-[#132329] dark:text-[#9BB0B8] dark:hover:border-[#2DD4BF]/50 dark:hover:bg-[#1E3640] dark:hover:text-[#F1F5F9]'
                     }`}
                   >
                     {formatBiLabel(DECK_LABELS[deck], lang)}
@@ -259,7 +263,7 @@ export function SettingsModal({
               type="button"
               dir={textDir}
               onClick={() => setShowTopicDecks((v) => !v)}
-              className="mt-3 flex w-full cursor-pointer items-center justify-between rounded-xl border border-[#E4DCCE] bg-white px-3 py-2 text-xs font-semibold text-[#52636A] transition hover:border-[#0D6E6E]/50 hover:text-[#142126] dark:border-[#213840] dark:bg-[#132329] dark:text-[#9BB0B8] dark:hover:text-[#F1F5F9]"
+              className="mt-3 flex w-full cursor-pointer items-center justify-between rounded-xl border border-[#E4DCCE] bg-white px-3 py-2 text-xs font-semibold text-[#52636A] transition hover:border-[#0D6E6E]/50 hover:bg-[#F2ECE1] hover:text-[#142126] dark:border-[#213840] dark:bg-[#132329] dark:text-[#9BB0B8] dark:hover:border-[#2DD4BF]/50 dark:hover:bg-[#1E3640] dark:hover:text-[#F1F5F9]"
             >
               <span>
                 {t(
@@ -289,7 +293,7 @@ export function SettingsModal({
                       className={`thaana-pill inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-2.5 text-xs font-semibold transition ${
                         active
                           ? 'border-[#0D6E6E] bg-[#0D6E6E] text-white dark:border-[#2DD4BF] dark:bg-[#2DD4BF] dark:text-[#0B161A]'
-                          : 'border-[#E4DCCE] bg-white text-[#52636A] dark:border-[#213840] dark:bg-[#132329] dark:text-[#9BB0B8]'
+                          : 'border-[#E4DCCE] bg-white text-[#52636A] hover:border-[#0D6E6E]/45 hover:bg-[#F2ECE1] hover:text-[#142126] dark:border-[#213840] dark:bg-[#132329] dark:text-[#9BB0B8] dark:hover:border-[#2DD4BF]/50 dark:hover:bg-[#1E3640] dark:hover:text-[#F1F5F9]'
                       }`}
                     >
                       <CategoryIcon category={cat} className="h-3 w-3 shrink-0" />
@@ -317,7 +321,7 @@ export function SettingsModal({
                   theme: settings.theme === 'light' ? 'dark' : 'light',
                 })
               }
-              className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-2xl border border-[#E4DCCE] bg-white p-3.5 text-start transition hover:bg-[#F2ECE1]/60 dark:border-[#213840] dark:bg-[#132329] dark:hover:bg-[#182C33]"
+              className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-2xl border border-[#E4DCCE] bg-white p-3.5 text-start transition hover:bg-[#F2ECE1]/60 dark:border-[#213840] dark:bg-[#132329] dark:hover:bg-[#1E3640]"
             >
               <div>
                 <div className="text-xs text-[#52636A] dark:text-[#9BB0B8]">
@@ -363,7 +367,7 @@ export function SettingsModal({
                       className={`cursor-pointer rounded-xl border px-2 py-2 text-xs font-semibold leading-[1.7] transition ${
                         active
                           ? 'border-[#0D6E6E] bg-[#0D6E6E] text-white dark:border-[#2DD4BF] dark:bg-[#2DD4BF] dark:text-[#0B161A]'
-                          : 'border-[#E4DCCE] bg-[#FAF7F2] text-[#142126] hover:bg-[#F2ECE1] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#F1F5F9] dark:hover:bg-[#213840]'
+                          : 'border-[#E4DCCE] bg-[#FAF7F2] text-[#142126] hover:bg-[#F2ECE1] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#F1F5F9] dark:hover:bg-[#1E3640]'
                       }`}
                     >
                       {opt.settingsLabel}
@@ -500,7 +504,7 @@ export function SettingsModal({
                 type="button"
                 disabled={checkingUpdate}
                 onClick={() => void handleCheckUpdates()}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#E4DCCE] bg-[#FAF7F2] px-3 py-2 text-xs font-semibold text-[#142126] transition hover:bg-[#F2ECE1] disabled:opacity-60 dark:border-[#213840] dark:bg-[#182C33] dark:text-[#F1F5F9] dark:hover:bg-[#213840]"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#E4DCCE] bg-[#FAF7F2] px-3 py-2 text-xs font-semibold text-[#142126] transition hover:bg-[#F2ECE1] disabled:opacity-60 dark:border-[#213840] dark:bg-[#182C33] dark:text-[#F1F5F9] dark:hover:bg-[#1E3640]"
               >
                 <RefreshCw
                   className={`h-3.5 w-3.5 text-[#0D6E6E] dark:text-[#2DD4BF] ${
@@ -578,7 +582,7 @@ export function SettingsModal({
               <button
                 type="button"
                 onClick={() => fileRef.current?.click()}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#E4DCCE] bg-[#FAF7F2] px-3.5 py-2 text-xs font-semibold text-[#142126] hover:bg-[#F2ECE1] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#F1F5F9] dark:hover:bg-[#213840]"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#E4DCCE] bg-[#FAF7F2] px-3.5 py-2 text-xs font-semibold text-[#142126] transition hover:bg-[#F2ECE1] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#F1F5F9] dark:hover:bg-[#1E3640]"
               >
                 <Upload className="h-4 w-4 shrink-0" />
                 <span>{t('ބެކަޕް އަޕްލޯޑް', 'Import JSON', lang)}</span>

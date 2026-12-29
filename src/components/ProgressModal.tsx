@@ -5,8 +5,12 @@ import {
   BarChart3,
   BookOpen,
   Bookmark,
+  Check,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Compass,
+  Copy,
   Crown,
   Download,
   Fish,
@@ -23,7 +27,12 @@ import {
   Trophy,
   X,
 } from 'lucide-react';
-import type { GamePools, ThemeMode, UiLanguage } from '../types/dictionary.ts';
+import type {
+  CategoryTag,
+  GamePools,
+  ThemeMode,
+  UiLanguage,
+} from '../types/dictionary.ts';
 import type { StoredSrsCard } from '../lib/fsrs.ts';
 import type { DailyProgressState } from '../lib/dailyQueue.ts';
 import type { TopicQuizStats } from '../lib/topicQuiz.ts';
@@ -64,6 +73,7 @@ export interface ProgressModalProps {
   customDeckCount: number;
   dailyProgress: DailyProgressState | null;
   gamePools: GamePools | null;
+  onSelectCategory?: (category: CategoryTag) => void;
 }
 
 interface LoadedMetaStats {
@@ -118,22 +128,34 @@ export function ProgressModal({
   customDeckCount,
   dailyProgress,
   gamePools,
+  onSelectCategory,
 }: ProgressModalProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [metaStats, setMetaStats] = useState<LoadedMetaStats>(EMPTY_META);
   const [loadingStats, setLoadingStats] = useState(false);
   const [selectedCell, setSelectedCell] = useState<ActivityHeatmapCell | null>(
     null
   );
+  const [hoveredCell, setHoveredCell] = useState<ActivityHeatmapCell | null>(
+    null
+  );
 
   const [showSharePreview, setShowSharePreview] = useState(false);
   const [cardTheme, setCardTheme] = useState<ThemeMode>(theme);
   const [renderingCard, setRenderingCard] = useState(false);
+  const [copied, setCopied] = useState(false);
   const [shareStatus, setShareStatus] = useState<string | null>(null);
 
   useOverlayDialog(open, onClose, dialogRef);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     setCardTheme(theme);
@@ -143,6 +165,8 @@ export function ProgressModal({
     if (!open) {
       setShowSharePreview(false);
       setShareStatus(null);
+      setCopied(false);
+      setHoveredCell(null);
       return;
     }
 
@@ -221,6 +245,7 @@ export function ProgressModal({
     let active = true;
     setRenderingCard(true);
     setShareStatus(null);
+    setCopied(false);
 
     renderProgressCardToCanvas(canvasRef.current, dashboard, {
       theme: cardTheme,
@@ -237,7 +262,13 @@ export function ProgressModal({
   if (!open) return null;
 
   const textDir = getUiDirection(lang);
+  const isRtl = textDir === 'rtl';
+  const canCopyClipboard =
+    typeof navigator !== 'undefined' &&
+    Boolean(navigator.clipboard?.write) &&
+    typeof ClipboardItem !== 'undefined';
   const canNativeShare = canUseNativeOrWebShare();
+  const activeHeatmapCell = hoveredCell ?? selectedCell;
 
   const weekColumns: ActivityHeatmapCell[][] = [];
   for (let i = 0; i < dashboard.heatmap.length; i += 7) {
@@ -257,6 +288,25 @@ export function ProgressModal({
     setShareStatus(
       t('ކުރިއެރުމުގެ ކާޑު ޑައުންލޯޑްވެއްޖެ (PNG)', 'Progress card downloaded (PNG)!', lang)
     );
+  };
+
+  const handleCopyImage = async () => {
+    if (!canvasRef.current || !canCopyClipboard) return;
+    try {
+      const blob = await canvasToPngBlob(canvasRef.current);
+      if (!blob) return;
+      await navigator.clipboard.write([
+        new ClipboardItem({ 'image/png': blob }),
+      ]);
+      setCopied(true);
+      setShareStatus(
+        t('ކުރިއެރުމުގެ ކާޑު ކޮޕީވެއްޖެ!', 'Progress card copied to clipboard!', lang)
+      );
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => setCopied(false), 2500);
+    } catch {
+      await handleDownloadPng();
+    }
   };
 
   const handleSharePng = async () => {
@@ -415,11 +465,30 @@ export function ProgressModal({
               )}
 
               <div className="flex flex-wrap items-center justify-center gap-2.5">
+                {canCopyClipboard && (
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyImage()}
+                    className="inline-flex cursor-pointer touch-manipulation items-center gap-1.5 rounded-xl border border-[#E4DCCE] bg-white px-4 py-2 text-xs font-semibold text-[#142126] transition hover:border-[#0D6E6E] hover:bg-[#F2ECE1] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#F1F5F9] dark:hover:border-[#2DD4BF] dark:hover:bg-[#1E3640]"
+                  >
+                    {copied ? (
+                      <Check className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                    ) : (
+                      <Copy className="h-4 w-4" />
+                    )}
+                    <span dir={textDir}>
+                      {copied
+                        ? t('ކޮޕީވެއްޖެ', 'Copied', lang)
+                        : t('ފޮޓޯ ކޮޕީކުރޭ', 'Copy Image', lang)}
+                    </span>
+                  </button>
+                )}
+
                 {canNativeShare && (
                   <button
                     type="button"
                     onClick={() => void handleSharePng()}
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#E4DCCE] bg-white px-4 py-2 text-xs font-semibold text-[#142126] transition hover:border-[#0D6E6E] hover:bg-[#F2ECE1] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#F1F5F9] dark:hover:border-[#2DD4BF] dark:hover:bg-[#1E3640]"
+                    className="inline-flex cursor-pointer touch-manipulation items-center gap-1.5 rounded-xl border border-[#E4DCCE] bg-white px-4 py-2 text-xs font-semibold text-[#142126] transition hover:border-[#0D6E6E] hover:bg-[#F2ECE1] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#F1F5F9] dark:hover:border-[#2DD4BF] dark:hover:bg-[#1E3640]"
                   >
                     <Share2 className="h-4 w-4" />
                     <span dir={textDir}>{t('ޝެއަރ', 'Share', lang)}</span>
@@ -429,7 +498,7 @@ export function ProgressModal({
                 <button
                   type="button"
                   onClick={() => void handleDownloadPng()}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#0D6E6E] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#095555] dark:bg-[#2DD4BF] dark:text-[#0B161A] dark:hover:bg-[#14B8A6]"
+                  className="inline-flex cursor-pointer touch-manipulation items-center gap-1.5 rounded-xl bg-[#0D6E6E] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#095555] dark:bg-[#2DD4BF] dark:text-[#0B161A] dark:hover:bg-[#14B8A6]"
                 >
                   <Download className="h-4 w-4" />
                   <span dir={textDir}>
@@ -568,15 +637,21 @@ export function ProgressModal({
                     </p>
                   </div>
 
-                  {selectedCell && (
-                    <span
-                      dir="ltr"
-                      className="rounded-lg border border-[#E4DCCE] bg-[#FAF7F2] px-2.5 py-1 font-mono text-[11px] font-semibold text-[#0D6E6E] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#2DD4BF]"
-                    >
-                      {selectedCell.dateKey}: {selectedCell.count}{' '}
-                      {t('ޙަރަކާތް', selectedCell.count === 1 ? 'action' : 'actions', lang)}
-                    </span>
-                  )}
+                  <div className="min-h-[26px] flex items-center">
+                    {activeHeatmapCell && (
+                      <span
+                        dir="ltr"
+                        className="rounded-lg border border-[#E4DCCE] bg-[#FAF7F2] px-2.5 py-1 font-mono text-[11px] font-semibold text-[#0D6E6E] transition-opacity dark:border-[#213840] dark:bg-[#182C33] dark:text-[#2DD4BF]"
+                      >
+                        {activeHeatmapCell.dateKey}: {activeHeatmapCell.count}{' '}
+                        {t(
+                          'ޙަރަކާތް',
+                          activeHeatmapCell.count === 1 ? 'action' : 'actions',
+                          lang
+                        )}
+                      </span>
+                    )}
+                  </div>
                 </div>
 
                 <div className="overflow-x-auto pb-1">
@@ -584,6 +659,7 @@ export function ProgressModal({
                     className="mx-auto grid w-max grid-flow-col gap-1 sm:gap-1.5"
                     role="grid"
                     aria-label={t('16 ހަފްތާގެ ޙަރަކާތްތެރިކަމުގެ ޗާޓު', '16-week study activity heatmap', lang)}
+                    onMouseLeave={() => setHoveredCell(null)}
                   >
                     {weekColumns.map((col, colIdx) => (
                       <div key={colIdx} className="grid grid-rows-7 gap-1 sm:gap-1.5">
@@ -594,14 +670,17 @@ export function ProgressModal({
                               key={cell.dateKey}
                               type="button"
                               onClick={() => setSelectedCell(cell)}
+                              onMouseEnter={() => setHoveredCell(cell)}
+                              onFocus={() => setHoveredCell(cell)}
+                              onBlur={() => setHoveredCell(null)}
                               title={`${cell.dateKey}: ${cell.count}`}
                               aria-label={`${cell.dateKey}: ${cell.count}`}
-                              className={`h-3.5 w-3.5 sm:h-4 sm:w-4 cursor-pointer rounded-[4px] transition ${
+                              className={`h-3.5 w-3.5 sm:h-4 sm:w-4 cursor-pointer touch-manipulation rounded-[4px] transition ${
                                 HEATMAP_LEVEL_CLASSES[cell.level]
                               } ${
                                 isSelected
                                   ? 'ring-2 ring-[#D95D39] ring-offset-1 ring-offset-white dark:ring-[#FB923C] dark:ring-offset-[#132329]'
-                                  : 'hover:opacity-80'
+                                  : 'hover:ring-1 hover:ring-[#0D6E6E] hover:ring-offset-1 hover:ring-offset-white dark:hover:ring-[#2DD4BF] dark:hover:ring-offset-[#132329]'
                               }`}
                             />
                           );
@@ -638,7 +717,13 @@ export function ProgressModal({
                     {t('12 މައުޟޫޢުގެ ކުރިއެރުން', '12 Topic Mastery', lang)}
                   </h3>
                   <span className="text-xs text-[#52636A] dark:text-[#9BB0B8]">
-                    {t('އެނގޭ + މުރާޖަޢާ ބަސްތައް', 'Known + SRS coverage', lang)}
+                    {onSelectCategory
+                      ? t(
+                          'މައުޟޫޢަކަށް ފިތާލައިގެން ބަސްތައް ބަލާ',
+                          'Tap a topic to browse words',
+                          lang
+                        )
+                      : t('އެނގޭ + މުރާޖަޢާ ބަސްތައް', 'Known + SRS coverage', lang)}
                   </span>
                 </div>
 
@@ -646,11 +731,8 @@ export function ProgressModal({
                   {dashboard.topicMastery.map((item) => {
                     const meta = CATEGORY_META[item.category];
                     const widthPct = Math.min(100, Math.max(0, item.pct));
-                    return (
-                      <div
-                        key={item.category}
-                        className="rounded-xl border border-[#E4DCCE]/80 bg-[#FAF7F2] p-3 dark:border-[#213840] dark:bg-[#182C33]"
-                      >
+                    const cardContent = (
+                      <>
                         <div
                           dir={textDir}
                           className="flex items-center justify-between gap-2"
@@ -668,12 +750,17 @@ export function ProgressModal({
                               {formatBiLabel(meta.label, lang)}
                             </span>
                           </div>
-                          <span
-                            dir="ltr"
-                            className="shrink-0 font-mono text-[11px] font-bold text-[#0D6E6E] dark:text-[#2DD4BF]"
-                          >
-                            {item.masteredCount}/{item.totalInTopic}
-                          </span>
+                          <div className="flex shrink-0 items-center gap-1" dir="ltr">
+                            <span className="font-mono text-[11px] font-bold text-[#0D6E6E] dark:text-[#2DD4BF]">
+                              {item.masteredCount}/{item.totalInTopic}
+                            </span>
+                            {onSelectCategory &&
+                              (isRtl ? (
+                                <ChevronLeft className="h-3.5 w-3.5 text-[#52636A] transition group-hover:text-[#0D6E6E] dark:text-[#9BB0B8] dark:group-hover:text-[#2DD4BF]" />
+                              ) : (
+                                <ChevronRight className="h-3.5 w-3.5 text-[#52636A] transition group-hover:text-[#0D6E6E] dark:text-[#9BB0B8] dark:group-hover:text-[#2DD4BF]" />
+                              ))}
+                          </div>
                         </div>
 
                         <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-[#E4DCCE]/80 dark:bg-[#0E1C21]">
@@ -700,6 +787,28 @@ export function ProgressModal({
                             {item.pct.toFixed(item.pct % 1 === 0 ? 0 : 1)}%
                           </span>
                         </div>
+                      </>
+                    );
+
+                    if (onSelectCategory) {
+                      return (
+                        <button
+                          key={item.category}
+                          type="button"
+                          onClick={() => onSelectCategory(item.category)}
+                          className="group w-full cursor-pointer touch-manipulation rounded-xl border border-[#E4DCCE]/80 bg-[#FAF7F2] p-3 text-start transition hover:border-[#0D6E6E]/60 hover:bg-[#F2ECE1] dark:border-[#213840] dark:bg-[#182C33] dark:hover:border-[#2DD4BF]/60 dark:hover:bg-[#1E3640]"
+                        >
+                          {cardContent}
+                        </button>
+                      );
+                    }
+
+                    return (
+                      <div
+                        key={item.category}
+                        className="rounded-xl border border-[#E4DCCE]/80 bg-[#FAF7F2] p-3 dark:border-[#213840] dark:bg-[#182C33]"
+                      >
+                        {cardContent}
                       </div>
                     );
                   })}

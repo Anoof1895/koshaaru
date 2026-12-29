@@ -11,6 +11,7 @@ import {
   Sparkles,
   Star,
   Trophy,
+  X,
 } from 'lucide-react';
 import type { UserSettings } from '../types/dictionary.ts';
 import {
@@ -34,7 +35,7 @@ import {
 import { getMaleDateKey, getPreviousDateKey } from '../lib/date.ts';
 import { getUiDirection, t } from '../lib/labels.ts';
 import { getMetaValue, setMetaValue } from '../storage/db.ts';
-import { triggerHaptic } from '../lib/native.ts';
+import { isNativePlatform, triggerHaptic } from '../lib/native.ts';
 
 export interface SpellingBeeGameProps {
   settings: UserSettings;
@@ -110,7 +111,7 @@ function HexTileButton({
         height: '27.97%',
         ...HEX_CLIP_STYLE,
       }}
-      className={`group absolute -translate-x-1/2 -translate-y-1/2 cursor-pointer select-none focus:outline-none transition-transform duration-100 active:scale-92 ${
+      className={`group absolute -translate-x-1/2 -translate-y-1/2 cursor-pointer touch-manipulation select-none focus:outline-none transition-transform duration-100 active:scale-92 ${
         isFlashing ? 'scale-92' : 'scale-100'
       }`}
     >
@@ -170,11 +171,13 @@ export function SpellingBeeGame({
   const [stats, setStats] = useState<SpellingBeeStats>(DEFAULT_SPELLING_BEE_STATS);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [flashingLetter, setFlashingLetter] = useState<string | null>(null);
+  const [shaking, setShaking] = useState(false);
   const [sortFoundMode, setSortFoundMode] = useState<'recent' | 'points'>('recent');
 
   const loadSeqRef = useRef(0);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const flashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const shakeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const toastCounterRef = useRef(0);
 
   const commitTypedLetters = useCallback((next: string[]) => {
@@ -202,10 +205,22 @@ export function SpellingBeeGame({
     }, 140);
   }, []);
 
+  const triggerShake = useCallback(() => {
+    if (shakeTimerRef.current) clearTimeout(shakeTimerRef.current);
+    setShaking(false);
+    requestAnimationFrame(() => {
+      setShaking(true);
+      shakeTimerRef.current = setTimeout(() => {
+        setShaking(false);
+      }, 300);
+    });
+  }, []);
+
   useEffect(() => {
     return () => {
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
       if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
+      if (shakeTimerRef.current) clearTimeout(shakeTimerRef.current);
     };
   }, []);
 
@@ -343,6 +358,12 @@ export function SpellingBeeGame({
     commitTypedLetters(typedLettersRef.current.slice(0, -1));
   }, [commitTypedLetters]);
 
+  const handleClear = useCallback(() => {
+    if (typedLettersRef.current.length === 0) return;
+    void triggerHaptic('light');
+    commitTypedLetters([]);
+  }, [commitTypedLetters]);
+
   const handleShuffle = useCallback(() => {
     if (outerLetters.length < 2) return;
     void triggerHaptic('light');
@@ -413,6 +434,7 @@ export function SpellingBeeGame({
 
     if (!result.ok) {
       void triggerHaptic('warning');
+      triggerShake();
       switch (result.reason) {
         case 'too_short':
           showToast(
@@ -515,6 +537,7 @@ export function SpellingBeeGame({
     rankInfo.key,
     lang,
     showToast,
+    triggerShake,
     commitTypedLetters,
     onLogActivity,
     persistProgressAndStats,
@@ -524,6 +547,27 @@ export function SpellingBeeGame({
   const handleShare = useCallback(async () => {
     if (!hive) return;
     const text = buildSpellingBeeShareText(hive, foundIds, score, lang);
+    const title = t('ބަސް-ކޮށާރު', 'Bas-Koshaaru', lang);
+    const preferWebShare =
+      typeof navigator !== 'undefined' &&
+      typeof navigator.share === 'function' &&
+      (isNativePlatform() ||
+        navigator.maxTouchPoints > 0 ||
+        (typeof window !== 'undefined' &&
+          window.matchMedia?.('(pointer: coarse)').matches));
+
+    if (preferWebShare) {
+      try {
+        await navigator.share({ title, text });
+        return;
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') {
+          return;
+        }
+        // Fall through to clipboard copy
+      }
+    }
+
     try {
       await navigator.clipboard.writeText(text);
       showToast(
@@ -556,6 +600,14 @@ export function SpellingBeeGame({
     const activeEl =
       document.activeElement instanceof Element ? document.activeElement : null;
     const inShellNav = Boolean(activeEl?.closest('header, nav, aside'));
+
+    if (e.key === 'Escape') {
+      if (typedLettersRef.current.length > 0) {
+        e.preventDefault();
+        handleClear();
+      }
+      return;
+    }
 
     if (e.key === 'Backspace') {
       e.preventDefault();
@@ -596,6 +648,7 @@ export function SpellingBeeGame({
           handleAppendLetter(e.key);
         } else {
           void triggerHaptic('warning');
+          triggerShake();
           showToast(
             'error',
             t(
@@ -624,6 +677,7 @@ export function SpellingBeeGame({
         handleAppendLetter(mapped);
       } else {
         void triggerHaptic('warning');
+        triggerShake();
         showToast(
           'error',
           t(
@@ -707,7 +761,7 @@ export function SpellingBeeGame({
             type="button"
             onClick={() => void handleShare()}
             title={t('ނަތީޖާ ޝެއަރކުރޭ', 'Share Score', lang)}
-            className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-[#E4DCCE] bg-[#FAF7F2] px-2.5 py-1 text-[11px] sm:text-xs font-semibold text-[#142126] transition hover:border-[#0D6E6E]/50 hover:bg-[#EFE7DA] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#F1F5F9] dark:hover:border-[#2DD4BF]/50 dark:hover:bg-[#1E3640]"
+            className="inline-flex cursor-pointer touch-manipulation items-center gap-1 rounded-xl border border-[#E4DCCE] bg-[#FAF7F2] px-2.5 py-1 text-[11px] sm:text-xs font-semibold text-[#142126] transition hover:border-[#0D6E6E]/50 hover:bg-[#EFE7DA] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#F1F5F9] dark:hover:border-[#2DD4BF]/50 dark:hover:bg-[#1E3640]"
           >
             <Share2 className="h-3.5 w-3.5 text-[#0D6E6E] dark:text-[#2DD4BF]" />
             <span>{t('ޝެއަރ', 'Share', lang)}</span>
@@ -716,7 +770,7 @@ export function SpellingBeeGame({
           <button
             type="button"
             onClick={() => setIsPractice((v) => !v)}
-            className={`cursor-pointer rounded-xl border px-2.5 py-1 text-[11px] sm:text-xs font-semibold transition ${
+            className={`cursor-pointer touch-manipulation rounded-xl border px-2.5 py-1 text-[11px] sm:text-xs font-semibold transition ${
               isPractice
                 ? 'border-[#D95D39] bg-[#D95D39]/12 text-[#B84524] hover:bg-[#D95D39]/20 dark:border-[#FB923C] dark:bg-[#FB923C]/15 dark:text-[#FB923C] dark:hover:bg-[#FB923C]/25'
                 : 'border-[#E4DCCE] bg-[#FAF7F2] text-[#52636A] hover:bg-[#EFE7DA] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#9BB0B8] dark:hover:bg-[#1E3640]'
@@ -731,7 +785,7 @@ export function SpellingBeeGame({
             <button
               type="button"
               onClick={() => setPracticeNonce((n) => n + 1)}
-              className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-[#E4DCCE] bg-[#FAF7F2] px-2.5 py-1 text-[11px] sm:text-xs font-semibold text-[#142126] transition hover:bg-[#EFE7DA] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#F1F5F9] dark:hover:bg-[#1E3640]"
+              className="inline-flex cursor-pointer touch-manipulation items-center gap-1 rounded-xl border border-[#E4DCCE] bg-[#FAF7F2] px-2.5 py-1 text-[11px] sm:text-xs font-semibold text-[#142126] transition hover:bg-[#EFE7DA] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#F1F5F9] dark:hover:bg-[#1E3640]"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               <span>{t('އައު ކޮށާރެއް', 'New Hive', lang)}</span>
@@ -847,7 +901,11 @@ export function SpellingBeeGame({
           {/* Live Typed Base-Consonant Display (RTL) */}
           <div
             dir="rtl"
-            className="mb-2 flex min-h-[46px] w-full max-w-[290px] items-center justify-center rounded-2xl border border-[#E4DCCE] bg-[#FAF7F2] px-3 py-1.5 dark:border-[#213840] dark:bg-[#0F1E24]"
+            className={`relative mb-2 flex min-h-[46px] w-full max-w-[290px] items-center justify-center rounded-2xl border bg-[#FAF7F2] px-9 py-1.5 transition-colors dark:bg-[#0F1E24] ${
+              shaking
+                ? 'animate-[koshaaru-shake_0.28s_ease-in-out] border-rose-500/70 dark:border-rose-400/70'
+                : 'border-[#E4DCCE] dark:border-[#213840]'
+            }`}
           >
             {typedLetters.length === 0 ? (
               <span
@@ -857,21 +915,32 @@ export function SpellingBeeGame({
                 {t('އަކުރުތަކަށް ފިތާ...', 'Tap letters or type...', lang)}
               </span>
             ) : (
-              <div className="font-display-thaana flex flex-wrap items-center justify-center gap-0.5 text-2xl sm:text-3xl font-bold leading-normal tracking-wide">
-                {typedLetters.map((ch, idx) => (
-                  <span
-                    key={`${ch}-${idx}`}
-                    className={
-                      ch === hive.centerLetter
-                        ? 'text-[#0D6E6E] dark:text-[#2DD4BF]'
-                        : 'text-[#142126] dark:text-[#F1F5F9]'
-                    }
-                  >
-                    {ch}
-                  </span>
-                ))}
-                <span className="ml-0.5 inline-block h-6 w-0.5 animate-pulse rounded-full bg-[#D95D39] dark:bg-[#FB923C]" />
-              </div>
+              <>
+                <div className="font-display-thaana flex flex-wrap items-center justify-center gap-0.5 text-2xl sm:text-3xl font-bold leading-normal tracking-wide">
+                  {typedLetters.map((ch, idx) => (
+                    <span
+                      key={`${ch}-${idx}`}
+                      className={
+                        ch === hive.centerLetter
+                          ? 'text-[#0D6E6E] dark:text-[#2DD4BF]'
+                          : 'text-[#142126] dark:text-[#F1F5F9]'
+                      }
+                    >
+                      {ch}
+                    </span>
+                  ))}
+                  <span className="ml-0.5 inline-block h-6 w-0.5 animate-pulse rounded-full bg-[#D95D39] dark:bg-[#FB923C]" />
+                </div>
+                <button
+                  type="button"
+                  onClick={handleClear}
+                  aria-label={t('ލިޔުން ފޮހެލާ', 'Clear letters', lang)}
+                  title={t('ލިޔުން ފޮހެލާ (Esc)', 'Clear (Esc)', lang)}
+                  className="absolute left-2 top-1/2 -translate-y-1/2 inline-flex h-7 w-7 cursor-pointer touch-manipulation items-center justify-center rounded-full text-[#52636A] transition hover:bg-[#E4DCCE]/80 hover:text-[#142126] dark:text-[#9BB0B8] dark:hover:bg-[#1E3640] dark:hover:text-[#F1F5F9]"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </>
             )}
           </div>
 
@@ -911,7 +980,7 @@ export function SpellingBeeGame({
               type="button"
               onClick={handleDelete}
               disabled={typedLetters.length === 0}
-              className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-2xl border border-[#E4DCCE] bg-[#FAF7F2] px-3 py-2.5 text-xs font-bold text-[#142126] transition hover:bg-[#EFE7DA] disabled:cursor-not-allowed disabled:opacity-45 dark:border-[#213840] dark:bg-[#182C33] dark:text-[#F1F5F9] dark:hover:bg-[#1E3640]"
+              className="inline-flex flex-1 cursor-pointer touch-manipulation items-center justify-center gap-1.5 rounded-2xl border border-[#E4DCCE] bg-[#FAF7F2] px-3 py-2.5 text-xs font-bold text-[#142126] transition hover:bg-[#EFE7DA] disabled:cursor-not-allowed disabled:opacity-45 dark:border-[#213840] dark:bg-[#182C33] dark:text-[#F1F5F9] dark:hover:bg-[#1E3640]"
             >
               <Delete className="h-4 w-4 shrink-0" />
               <span>{t('ފޮހެލާ', 'Delete', lang)}</span>
@@ -922,7 +991,7 @@ export function SpellingBeeGame({
               onClick={handleShuffle}
               aria-label={t('އަކުރުތައް އޮޅުވާލާ', 'Shuffle outer letters', lang)}
               title={t('އަކުރުތައް އޮޅުވާލާ (Space)', 'Shuffle (Space)', lang)}
-              className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-2xl border border-[#E4DCCE] bg-[#FAF7F2] text-[#142126] transition hover:border-[#0D6E6E]/50 hover:bg-[#EFE7DA] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#F1F5F9] dark:hover:border-[#2DD4BF]/50 dark:hover:bg-[#1E3640]"
+              className="inline-flex h-10 w-10 shrink-0 cursor-pointer touch-manipulation items-center justify-center rounded-2xl border border-[#E4DCCE] bg-[#FAF7F2] text-[#142126] transition hover:border-[#0D6E6E]/50 hover:bg-[#EFE7DA] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#F1F5F9] dark:hover:border-[#2DD4BF]/50 dark:hover:bg-[#1E3640]"
             >
               <Shuffle className="h-4 w-4" />
             </button>
@@ -931,7 +1000,7 @@ export function SpellingBeeGame({
               type="button"
               onClick={handleSubmit}
               disabled={typedLetters.length === 0}
-              className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-2xl bg-[#0D6E6E] px-3 py-2.5 text-xs font-bold text-white transition hover:bg-[#0A5959] disabled:cursor-not-allowed disabled:opacity-45 dark:bg-[#2DD4BF] dark:text-[#0B161A] dark:hover:bg-[#14B8A6]"
+              className="inline-flex flex-1 cursor-pointer touch-manipulation items-center justify-center gap-1.5 rounded-2xl bg-[#0D6E6E] px-3 py-2.5 text-xs font-bold text-white transition hover:bg-[#0A5959] disabled:cursor-not-allowed disabled:opacity-45 dark:bg-[#2DD4BF] dark:text-[#0B161A] dark:hover:bg-[#14B8A6]"
             >
               <CornerDownLeft className="h-4 w-4 shrink-0" />
               <span>{t('ޗެކްކުރޭ', 'Enter', lang)}</span>
@@ -943,8 +1012,8 @@ export function SpellingBeeGame({
             className="mt-2 hidden sm:block text-center text-[11px] text-[#52636A] dark:text-[#9BB0B8]"
           >
             {t(
-              'ތާނަ ނުވަތަ QWERTY ކީބޯޑު · Space: އޮޅުވާލާ · Enter: ޗެކްކުރޭ',
-              'Thaana or QWERTY keyboard · Space: shuffle · Enter: submit',
+              'ތާނަ ނުވަތަ QWERTY ކީބޯޑު · Space: އޮޅުވާލާ · Esc: ފޮހެލާ · Enter: ޗެކްކުރޭ',
+              'Thaana or QWERTY keyboard · Space: shuffle · Esc: clear · Enter: submit',
               lang
             )}
           </p>

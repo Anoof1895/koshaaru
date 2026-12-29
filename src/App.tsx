@@ -1757,6 +1757,10 @@ export function App() {
             customDeckCount={customCollections.length}
             dailyProgress={dailyProgress}
             gamePools={gamePools}
+            onSelectCategory={(cat) => {
+              setProgressOpen(false);
+              handleSelectCategoryJump(cat);
+            }}
           />
         </Suspense>
       )}

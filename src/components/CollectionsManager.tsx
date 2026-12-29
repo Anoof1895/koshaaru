@@ -11,6 +11,7 @@ import {
   Pencil,
   Plus,
   Printer,
+  Search,
   Sparkles,
   Trash2,
   X,
@@ -162,6 +163,27 @@ function printHtmlDocument(html: string): void {
   }
 }
 
+export const INLINE_DECK_SEARCH_THRESHOLD = 6;
+
+export function filterDeckEntryIds(
+  entryIds: readonly number[],
+  entriesById: Record<number, DictionaryEntry>,
+  rawQuery: string
+): number[] {
+  const trimmed = rawQuery.trim();
+  if (!trimmed) return [...entryIds];
+  const lower = trimmed.toLowerCase();
+  return entryIds.filter((id) => {
+    const entry = entriesById[id];
+    if (!entry) return false;
+    if (entry.headword.includes(trimmed)) return true;
+    if (entry.romanized && entry.romanized.toLowerCase().includes(lower)) return true;
+    if (entry.enGloss && entry.enGloss.toLowerCase().includes(lower)) return true;
+    if (entry.enMeaning && entry.enMeaning.toLowerCase().includes(lower)) return true;
+    return false;
+  });
+}
+
 function toSafeFilenameSlug(name: string): string {
   const slug = name
     .trim()
@@ -196,6 +218,7 @@ export function CollectionsManager({
   const [expandedId, setExpandedId] = useState<string | null>(
     () => collections[0]?.id ?? null
   );
+  const [wordFilter, setWordFilter] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
   const [editDescription, setEditDescription] = useState('');
@@ -207,6 +230,24 @@ export function CollectionsManager({
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
 
   const feedbackTimerRef = useRef<number | null>(null);
+  const pendingCreatePrevIdsRef = useRef<Set<string> | null>(null);
+
+  // Reset inline word filter whenever switching expanded decks
+  useEffect(() => {
+    setWordFilter('');
+  }, [expandedId]);
+
+  // Auto-expand newly created custom deck as soon as it appears in collections
+  useEffect(() => {
+    const prevIds = pendingCreatePrevIdsRef.current;
+    if (!prevIds) return;
+    const newlyCreated = collections.find((col) => !prevIds.has(col.id));
+    if (newlyCreated) {
+      setExpandedId(newlyCreated.id);
+      setWordFilter('');
+      pendingCreatePrevIdsRef.current = null;
+    }
+  }, [collections]);
 
   const flashFeedback = (msg: string) => {
     setFeedbackMsg(msg);
@@ -275,6 +316,7 @@ export function CollectionsManager({
     const trimmed = newName.trim();
     if (!trimmed) return;
     void triggerHaptic('light');
+    pendingCreatePrevIdsRef.current = new Set(collections.map((c) => c.id));
     onCreateCollection(trimmed, newDescription.trim() || undefined);
     setNewName('');
     setNewDescription('');
@@ -399,7 +441,7 @@ export function CollectionsManager({
         <button
           type="button"
           onClick={() => setShowCreateForm((v) => !v)}
-          className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-xl bg-[#0D6E6E] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#095555] dark:bg-[#2DD4BF] dark:text-[#0B161A] dark:hover:bg-[#14B8A6]"
+          className="inline-flex shrink-0 cursor-pointer touch-manipulation items-center gap-1.5 rounded-xl bg-[#0D6E6E] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#095555] dark:bg-[#2DD4BF] dark:text-[#0B161A] dark:hover:bg-[#14B8A6]"
         >
           <FolderPlus className="h-4 w-4 shrink-0" />
           <span>{t('އައު ލިސްޓެއް ހަދާ', 'New Deck', lang)}</span>
@@ -417,7 +459,7 @@ export function CollectionsManager({
             type="button"
             onClick={() => setFeedbackMsg(null)}
             aria-label={t('ބަންދުކުރޭ', 'Dismiss', lang)}
-            className="cursor-pointer rounded-lg p-0.5 hover:bg-[#0D6E6E]/15 dark:hover:bg-[#2DD4BF]/20"
+            className="cursor-pointer touch-manipulation rounded-lg p-0.5 transition hover:bg-[#0D6E6E]/15 dark:hover:bg-[#2DD4BF]/25"
           >
             <X className="h-3.5 w-3.5" />
           </button>
@@ -477,14 +519,14 @@ export function CollectionsManager({
                 setNewName('');
                 setNewDescription('');
               }}
-              className="cursor-pointer rounded-xl border border-[#E4DCCE] bg-[#FAF7F2] px-3 py-1.5 text-xs font-semibold text-[#52636A] transition hover:bg-[#F2ECE1] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#9BB0B8] dark:hover:bg-[#1E3640]"
+              className="cursor-pointer touch-manipulation rounded-xl border border-[#E4DCCE] bg-[#FAF7F2] px-3 py-1.5 text-xs font-semibold text-[#52636A] transition hover:bg-[#F2ECE1] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#9BB0B8] dark:hover:bg-[#1E3640] dark:hover:text-[#F1F5F9]"
             >
               {t('ކެންސަލް', 'Cancel', lang)}
             </button>
             <button
               type="submit"
               disabled={!newName.trim()}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#0D6E6E] px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-[#095555] disabled:cursor-not-allowed disabled:opacity-50 dark:bg-[#2DD4BF] dark:text-[#0B161A] dark:hover:bg-[#14B8A6]"
+              className="inline-flex cursor-pointer touch-manipulation items-center gap-1.5 rounded-xl bg-[#0D6E6E] px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-[#095555] disabled:cursor-not-allowed disabled:opacity-50 dark:bg-[#2DD4BF] dark:text-[#0B161A] dark:hover:bg-[#14B8A6]"
             >
               <Plus className="h-3.5 w-3.5" />
               <span>{t('ލިސްޓު ހަދާ', 'Create Deck', lang)}</span>
@@ -513,7 +555,7 @@ export function CollectionsManager({
             <button
               type="button"
               onClick={() => setShowCreateForm(true)}
-              className="mt-4 inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#0D6E6E] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#095555] dark:bg-[#2DD4BF] dark:text-[#0B161A] dark:hover:bg-[#14B8A6]"
+              className="mt-4 inline-flex cursor-pointer touch-manipulation items-center gap-1.5 rounded-xl bg-[#0D6E6E] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#095555] dark:bg-[#2DD4BF] dark:text-[#0B161A] dark:hover:bg-[#14B8A6]"
             >
               <FolderPlus className="h-4 w-4" />
               <span>{t('ފުރަތަމަ ލިސްޓު ހަދާ', 'Create Your First Deck', lang)}</span>
@@ -568,14 +610,14 @@ export function CollectionsManager({
                         <button
                           type="button"
                           onClick={() => setEditingId(null)}
-                          className="cursor-pointer rounded-xl border border-[#E4DCCE] bg-[#FAF7F2] px-3 py-1 text-xs font-semibold text-[#52636A] transition hover:bg-[#F2ECE1] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#9BB0B8] dark:hover:bg-[#1E3640]"
+                          className="cursor-pointer touch-manipulation rounded-xl border border-[#E4DCCE] bg-[#FAF7F2] px-3 py-1 text-xs font-semibold text-[#52636A] transition hover:bg-[#F2ECE1] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#9BB0B8] dark:hover:bg-[#1E3640] dark:hover:text-[#F1F5F9]"
                         >
                           {t('ކެންސަލް', 'Cancel', lang)}
                         </button>
                         <button
                           type="submit"
                           disabled={!editName.trim()}
-                          className="cursor-pointer rounded-xl bg-[#0D6E6E] px-3.5 py-1 text-xs font-semibold text-white transition hover:bg-[#095555] disabled:opacity-50 dark:bg-[#2DD4BF] dark:text-[#0B161A] dark:hover:bg-[#14B8A6]"
+                          className="cursor-pointer touch-manipulation rounded-xl bg-[#0D6E6E] px-3.5 py-1 text-xs font-semibold text-white transition hover:bg-[#095555] disabled:opacity-50 dark:bg-[#2DD4BF] dark:text-[#0B161A] dark:hover:bg-[#14B8A6]"
                         >
                           {t('ރައްކާކުރޭ', 'Save', lang)}
                         </button>
@@ -588,7 +630,7 @@ export function CollectionsManager({
                         onClick={() =>
                           setExpandedId((curr) => (curr === col.id ? null : col.id))
                         }
-                        className="min-w-0 flex-1 cursor-pointer text-start"
+                        className="min-w-0 flex-1 cursor-pointer touch-manipulation rounded-xl px-1 py-0.5 text-start transition hover:bg-[#F2ECE1]/60 dark:hover:bg-[#1E3640]/60"
                       >
                         <div className="flex flex-wrap items-center gap-2">
                           <h3 className="font-display-thaana break-words text-base font-bold text-[#142126] dark:text-[#F1F5F9]">
@@ -620,7 +662,7 @@ export function CollectionsManager({
                           onClick={() => startEditing(col)}
                           aria-label={t('ނަން ބަދަލުކުރޭ', 'Rename deck', lang)}
                           title={t('ނަން ބަދަލުކުރޭ', 'Rename deck', lang)}
-                          className="cursor-pointer rounded-xl p-1.5 text-[#52636A] transition hover:bg-[#F2ECE1] hover:text-[#142126] dark:text-[#9BB0B8] dark:hover:bg-[#1E3640] dark:hover:text-[#F1F5F9]"
+                          className="cursor-pointer touch-manipulation rounded-xl p-1.5 text-[#52636A] transition hover:bg-[#F2ECE1] hover:text-[#142126] dark:text-[#9BB0B8] dark:hover:bg-[#1E3640] dark:hover:text-[#F1F5F9]"
                         >
                           <Pencil className="h-4 w-4" />
                         </button>
@@ -631,7 +673,7 @@ export function CollectionsManager({
                           }
                           aria-label={t('ފޮހެލާ', 'Delete deck', lang)}
                           title={t('ފޮހެލާ', 'Delete deck', lang)}
-                          className="cursor-pointer rounded-xl p-1.5 text-[#52636A] transition hover:bg-rose-50 hover:text-rose-600 dark:text-[#9BB0B8] dark:hover:bg-rose-950/50 dark:hover:text-rose-400"
+                          className="cursor-pointer touch-manipulation rounded-xl p-1.5 text-[#52636A] transition hover:bg-rose-50 hover:text-rose-600 dark:text-[#9BB0B8] dark:hover:bg-rose-950/50 dark:hover:text-rose-400"
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>
@@ -646,7 +688,7 @@ export function CollectionsManager({
                               ? t('ބަސްތައް ފޮރުވާ', 'Collapse deck', lang)
                               : t('ބަސްތައް ދައްކާ', 'Expand deck', lang)
                           }
-                          className="cursor-pointer rounded-xl p-1.5 text-[#52636A] transition hover:bg-[#F2ECE1] hover:text-[#142126] dark:text-[#9BB0B8] dark:hover:bg-[#1E3640] dark:hover:text-[#F1F5F9]"
+                          className="cursor-pointer touch-manipulation rounded-xl p-1.5 text-[#52636A] transition hover:bg-[#F2ECE1] hover:text-[#142126] dark:text-[#9BB0B8] dark:hover:bg-[#1E3640] dark:hover:text-[#F1F5F9]"
                         >
                           {isExpanded ? (
                             <ChevronUp className="h-4 w-4" />
@@ -672,7 +714,7 @@ export function CollectionsManager({
                         <button
                           type="button"
                           onClick={() => setConfirmDeleteId(null)}
-                          className="cursor-pointer rounded-lg border border-rose-200 bg-white px-2.5 py-1 font-semibold text-[#52636A] hover:bg-[#F2ECE1] dark:border-[#213840] dark:bg-[#132329] dark:text-[#9BB0B8] dark:hover:bg-[#1E3640]"
+                          className="cursor-pointer touch-manipulation rounded-lg border border-rose-200 bg-white px-2.5 py-1 font-semibold text-[#52636A] transition hover:bg-[#F2ECE1] dark:border-[#213840] dark:bg-[#132329] dark:text-[#9BB0B8] dark:hover:bg-[#1E3640] dark:hover:text-[#F1F5F9]"
                         >
                           {t('ކެންސަލް', 'Cancel', lang)}
                         </button>
@@ -684,7 +726,7 @@ export function CollectionsManager({
                             setConfirmDeleteId(null);
                             if (expandedId === col.id) setExpandedId(null);
                           }}
-                          className="cursor-pointer rounded-lg bg-rose-600 px-2.5 py-1 font-semibold text-white hover:bg-rose-700 dark:bg-rose-500 dark:hover:bg-rose-600"
+                          className="cursor-pointer touch-manipulation rounded-lg bg-rose-600 px-2.5 py-1 font-semibold text-white transition hover:bg-rose-700 dark:bg-rose-500 dark:hover:bg-rose-600"
                         >
                           {t('ފޮހެލާ', 'Delete', lang)}
                         </button>
@@ -698,7 +740,7 @@ export function CollectionsManager({
                       type="button"
                       disabled={isEmpty || allInSrs}
                       onClick={() => handleStudyAll(col)}
-                      className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                      className={`inline-flex cursor-pointer touch-manipulation items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
                         allInSrs || isStudied
                           ? 'border border-emerald-500/40 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
                           : 'bg-[#0D6E6E] text-white hover:bg-[#095555] dark:bg-[#2DD4BF] dark:text-[#0B161A] dark:hover:bg-[#14B8A6]'
@@ -725,7 +767,7 @@ export function CollectionsManager({
                         void triggerHaptic('light');
                         onUseInDailyWords(col.id);
                       }}
-                      className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                      className={`inline-flex cursor-pointer touch-manipulation items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
                         isActiveDaily
                           ? 'border-[#D95D39]/50 bg-[#D95D39]/12 text-[#B84524] hover:bg-[#D95D39]/20 dark:border-[#FB923C]/50 dark:bg-[#FB923C]/15 dark:text-[#FB923C] dark:hover:bg-[#FB923C]/25'
                           : 'border-[#E4DCCE] bg-[#FAF7F2] text-[#142126] hover:border-[#0D6E6E] hover:bg-[#F2ECE1] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#F1F5F9] dark:hover:border-[#2DD4BF] dark:hover:bg-[#1E3640]'
@@ -743,7 +785,7 @@ export function CollectionsManager({
                       type="button"
                       disabled={isEmpty}
                       onClick={() => void handleCopyShareLink(col)}
-                      className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                      className={`inline-flex cursor-pointer touch-manipulation items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
                         isCopied
                           ? 'border-emerald-500/40 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
                           : 'border-[#E4DCCE] bg-[#FAF7F2] text-[#142126] hover:border-[#0D6E6E] hover:bg-[#F2ECE1] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#F1F5F9] dark:hover:border-[#2DD4BF] dark:hover:bg-[#1E3640]'
@@ -765,7 +807,7 @@ export function CollectionsManager({
                       type="button"
                       disabled={isEmpty || isBusy}
                       onClick={() => void handleExportAnki(col)}
-                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#E4DCCE] bg-[#FAF7F2] px-2.5 py-1.5 text-xs font-semibold text-[#142126] transition hover:border-[#0D6E6E] hover:bg-[#F2ECE1] disabled:cursor-not-allowed disabled:opacity-50 dark:border-[#213840] dark:bg-[#182C33] dark:text-[#F1F5F9] dark:hover:border-[#2DD4BF] dark:hover:bg-[#1E3640]"
+                      className="inline-flex cursor-pointer touch-manipulation items-center gap-1.5 rounded-xl border border-[#E4DCCE] bg-[#FAF7F2] px-2.5 py-1.5 text-xs font-semibold text-[#142126] transition hover:border-[#0D6E6E] hover:bg-[#F2ECE1] disabled:cursor-not-allowed disabled:opacity-50 dark:border-[#213840] dark:bg-[#182C33] dark:text-[#F1F5F9] dark:hover:border-[#2DD4BF] dark:hover:bg-[#1E3640]"
                     >
                       <Download className="h-3.5 w-3.5 shrink-0 text-[#0D6E6E] dark:text-[#2DD4BF]" />
                       <span>{t('Anki (.tsv)', 'Anki .tsv', lang)}</span>
@@ -775,7 +817,7 @@ export function CollectionsManager({
                       type="button"
                       disabled={isEmpty || isBusy}
                       onClick={() => void handlePrintFlashcards(col)}
-                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#E4DCCE] bg-[#FAF7F2] px-2.5 py-1.5 text-xs font-semibold text-[#142126] transition hover:border-[#0D6E6E] hover:bg-[#F2ECE1] disabled:cursor-not-allowed disabled:opacity-50 dark:border-[#213840] dark:bg-[#182C33] dark:text-[#F1F5F9] dark:hover:border-[#2DD4BF] dark:hover:bg-[#1E3640]"
+                      className="inline-flex cursor-pointer touch-manipulation items-center gap-1.5 rounded-xl border border-[#E4DCCE] bg-[#FAF7F2] px-2.5 py-1.5 text-xs font-semibold text-[#142126] transition hover:border-[#0D6E6E] hover:bg-[#F2ECE1] disabled:cursor-not-allowed disabled:opacity-50 dark:border-[#213840] dark:bg-[#182C33] dark:text-[#F1F5F9] dark:hover:border-[#2DD4BF] dark:hover:bg-[#1E3640]"
                     >
                       <Printer className="h-3.5 w-3.5 shrink-0 text-[#0D6E6E] dark:text-[#2DD4BF]" />
                       <span>{t('ފްލޭޝްކާޑު ޕްރިންޓް', 'Print Cards', lang)}</span>
@@ -784,77 +826,150 @@ export function CollectionsManager({
                 </div>
 
                 {/* Expanded Word List */}
-                {isExpanded && (
-                  <div className="border-t border-[#E4DCCE]/80 bg-[#FAF7F2]/70 p-3.5 sm:p-4 dark:border-[#213840] dark:bg-[#0B161A]/50">
-                    {isEmpty ? (
-                      <p className="py-2 text-center text-xs text-[#52636A] dark:text-[#9BB0B8]">
-                        {t(
-                          'މި ލިސްޓުގައި އަދި ބަހެއް ނެތް. ބަސްފޮތުން ބަހެއް ހުޅުވައި "ލިސްޓަށް ލާ" އަށް ފިތައިގެން އިތުރުކުރައްވާ.',
-                          'No words in this deck yet. Open any word in the dictionary and tap "Add to Deck".',
-                          lang
-                        )}
-                      </p>
-                    ) : (
-                      <div className="grid gap-2 sm:grid-cols-2">
-                        {col.entryIds.map((id) => {
-                          const entry = entriesById[id];
-                          return (
-                            <div
-                              key={id}
-                              className="flex items-center justify-between gap-2 rounded-xl border border-[#E4DCCE] bg-white px-3 py-2.5 dark:border-[#213840] dark:bg-[#132329]"
-                            >
-                              <button
-                                type="button"
-                                onClick={() => onInspectId(id)}
-                                className="min-w-0 flex-1 cursor-pointer text-start"
-                              >
-                                <div className="font-bold text-[#142126] transition hover:text-[#0D6E6E] dark:text-[#F1F5F9] dark:hover:text-[#2DD4BF]">
-                                  {entry ? (
-                                    <span dir="rtl" className="inline-block">
-                                      {entry.headword}
-                                    </span>
-                                  ) : (
-                                    <span
-                                      aria-label="Loading word"
-                                      className="inline-block h-4 w-20 animate-pulse rounded bg-[#E4DCCE]/70 align-middle dark:bg-[#213840]"
-                                    />
-                                  )}
-                                </div>
-                                {entry && (
-                                  <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-[#52636A] dark:text-[#9BB0B8]">
-                                    {showRomanization && entry.romanized && (
-                                      <span dir="ltr" className="font-mono text-[11px]">
-                                        /{entry.romanized}/
-                                      </span>
-                                    )}
-                                    {showEnglish && entry.enGloss && (
-                                      <span
-                                        dir="ltr"
-                                        className="truncate text-[11px] font-medium text-[#0D6E6E] dark:text-[#2DD4BF]"
-                                      >
-                                        {entry.enGloss}
-                                      </span>
-                                    )}
-                                  </div>
-                                )}
-                              </button>
+                {isExpanded && (() => {
+                  const showInlineSearch = col.entryIds.length >= INLINE_DECK_SEARCH_THRESHOLD;
+                  const trimmedFilter = wordFilter.trim();
+                  const filteredIds = showInlineSearch
+                    ? filterDeckEntryIds(col.entryIds, entriesById, wordFilter)
+                    : col.entryIds;
 
+                  return (
+                    <div className="space-y-2.5 border-t border-[#E4DCCE]/80 bg-[#FAF7F2]/70 p-3.5 sm:p-4 dark:border-[#213840] dark:bg-[#0B161A]/50">
+                      {isEmpty ? (
+                        <p className="py-2 text-center text-xs text-[#52636A] dark:text-[#9BB0B8]">
+                          {t(
+                            'މި ލިސްޓުގައި އަދި ބަހެއް ނެތް. ބަސްފޮތުން ބަހެއް ހުޅުވައި "ލިސްޓަށް ލާ" އަށް ފިތައިގެން އިތުރުކުރައްވާ.',
+                            'No words in this deck yet. Open any word in the dictionary and tap "Add to Deck".',
+                            lang
+                          )}
+                        </p>
+                      ) : (
+                        <>
+                          {showInlineSearch && (
+                            <div className="flex items-center gap-2 rounded-xl border border-[#E4DCCE] bg-white px-3 py-1.5 focus-within:border-[#0D6E6E] dark:border-[#213840] dark:bg-[#132329] dark:focus-within:border-[#2DD4BF]">
+                              <Search className="h-3.5 w-3.5 shrink-0 text-[#52636A] dark:text-[#9BB0B8]" />
+                              <input
+                                type="text"
+                                value={wordFilter}
+                                onChange={(e) => setWordFilter(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Escape' && wordFilter) {
+                                    e.stopPropagation();
+                                    setWordFilter('');
+                                  }
+                                }}
+                                aria-label={t('ލިސްޓުގެ ބަސްތައް ހޯދާ', 'Filter words in this deck', lang)}
+                                placeholder={t(
+                                  'މި ލިސްޓުން ބަހެއް ހޯދާ (ދިވެހި، ލެޓިން ނުވަތަ އިނގިރޭސި)...',
+                                  'Filter words in deck (Thaana, romanized, or English)...',
+                                  lang
+                                )}
+                                className="min-w-0 flex-1 bg-transparent text-xs text-[#142126] placeholder:text-[#52636A]/75 focus:outline-none dark:text-[#F1F5F9] dark:placeholder:text-[#9BB0B8]/70"
+                              />
+                              {trimmedFilter && (
+                                <span
+                                  dir="ltr"
+                                  className="shrink-0 rounded-md bg-[#F2ECE1] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#52636A] dark:bg-[#182C33] dark:text-[#9BB0B8]"
+                                >
+                                  {filteredIds.length}/{col.entryIds.length}
+                                </span>
+                              )}
+                              {wordFilter && (
+                                <button
+                                  type="button"
+                                  onClick={() => setWordFilter('')}
+                                  aria-label={t('ހޯދުން ފޮހެލާ', 'Clear filter', lang)}
+                                  title={t('ހޯދުން ފޮހެލާ', 'Clear filter', lang)}
+                                  className="shrink-0 cursor-pointer touch-manipulation rounded-lg p-1 text-[#52636A] transition hover:bg-[#F2ECE1] hover:text-[#142126] dark:text-[#9BB0B8] dark:hover:bg-[#1E3640] dark:hover:text-[#F1F5F9]"
+                                >
+                                  <X className="h-3.5 w-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          )}
+
+                          {filteredIds.length === 0 ? (
+                            <div className="rounded-xl border border-[#E4DCCE] bg-white px-4 py-5 text-center dark:border-[#213840] dark:bg-[#132329]">
+                              <p className="text-xs font-medium text-[#52636A] dark:text-[#9BB0B8]">
+                                {t(
+                                  'މި ހޯދުމާ ގުޅޭ ބަހެއް މި ލިސްޓުން ނުފެނުނު.',
+                                  'No matching words found in this deck.',
+                                  lang
+                                )}
+                              </p>
                               <button
                                 type="button"
-                                onClick={() => onRemoveWord(col.id, id)}
-                                aria-label={t('ލިސްޓުން ނަގާ', 'Remove word from deck', lang)}
-                                title={t('ލިސްޓުން ނަގާ', 'Remove word from deck', lang)}
-                                className="shrink-0 cursor-pointer rounded-lg p-1.5 text-[#52636A] transition hover:bg-rose-50 hover:text-rose-600 dark:text-[#9BB0B8] dark:hover:bg-rose-950/50 dark:hover:text-rose-400"
+                                onClick={() => setWordFilter('')}
+                                className="mt-2.5 inline-flex cursor-pointer touch-manipulation items-center gap-1 rounded-xl border border-[#E4DCCE] bg-[#FAF7F2] px-3 py-1.5 text-xs font-semibold text-[#142126] transition hover:border-[#0D6E6E] hover:bg-[#F2ECE1] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#F1F5F9] dark:hover:border-[#2DD4BF] dark:hover:bg-[#1E3640]"
                               >
                                 <X className="h-3.5 w-3.5" />
+                                <span>{t('ހޯދުން ފޮހެލާ', 'Clear filter', lang)}</span>
                               </button>
                             </div>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                )}
+                          ) : (
+                            <div className="grid gap-2 sm:grid-cols-2">
+                              {filteredIds.map((id) => {
+                                const entry = entriesById[id];
+                                return (
+                                  <div
+                                    key={id}
+                                    className="flex items-center justify-between gap-2 rounded-xl border border-[#E4DCCE] bg-white px-3 py-2.5 transition hover:border-[#0D6E6E]/45 dark:border-[#213840] dark:bg-[#132329] dark:hover:border-[#2DD4BF]/45 dark:hover:bg-[#182C33]"
+                                  >
+                                    <button
+                                      type="button"
+                                      onClick={() => onInspectId(id)}
+                                      className="min-w-0 flex-1 cursor-pointer touch-manipulation text-start"
+                                    >
+                                      <div className="font-bold text-[#142126] transition hover:text-[#0D6E6E] dark:text-[#F1F5F9] dark:hover:text-[#2DD4BF]">
+                                        {entry ? (
+                                          <span dir="rtl" className="inline-block">
+                                            {entry.headword}
+                                          </span>
+                                        ) : (
+                                          <span
+                                            aria-label="Loading word"
+                                            className="inline-block h-4 w-20 animate-pulse rounded bg-[#E4DCCE]/70 align-middle dark:bg-[#213840]"
+                                          />
+                                        )}
+                                      </div>
+                                      {entry && (
+                                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-[#52636A] dark:text-[#9BB0B8]">
+                                          {showRomanization && entry.romanized && (
+                                            <span dir="ltr" className="font-mono text-[11px]">
+                                              /{entry.romanized}/
+                                            </span>
+                                          )}
+                                          {showEnglish && entry.enGloss && (
+                                            <span
+                                              dir="ltr"
+                                              className="truncate text-[11px] font-medium text-[#0D6E6E] dark:text-[#2DD4BF]"
+                                            >
+                                              {entry.enGloss}
+                                            </span>
+                                          )}
+                                        </div>
+                                      )}
+                                    </button>
+
+                                    <button
+                                      type="button"
+                                      onClick={() => onRemoveWord(col.id, id)}
+                                      aria-label={t('ލިސްޓުން ނަގާ', 'Remove word from deck', lang)}
+                                      title={t('ލިސްޓުން ނަގާ', 'Remove word from deck', lang)}
+                                      className="shrink-0 cursor-pointer touch-manipulation rounded-lg p-1.5 text-[#52636A] transition hover:bg-rose-50 hover:text-rose-600 dark:text-[#9BB0B8] dark:hover:bg-rose-950/50 dark:hover:text-rose-400"
+                                    >
+                                      <X className="h-3.5 w-3.5" />
+                                    </button>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  );
+                })()}
               </article>
             );
           })}
@@ -940,7 +1055,7 @@ export function SharedDeckImportModal({
             type="button"
             onClick={onClose}
             aria-label={t('ބަންދުކުރޭ', 'Close', lang)}
-            className="cursor-pointer rounded-xl p-1.5 text-[#52636A] transition hover:bg-[#F2ECE1] dark:text-[#9BB0B8] dark:hover:bg-[#1E3640]"
+            className="cursor-pointer touch-manipulation rounded-xl p-1.5 text-[#52636A] transition hover:bg-[#F2ECE1] hover:text-[#142126] dark:text-[#9BB0B8] dark:hover:bg-[#1E3640] dark:hover:text-[#F1F5F9]"
           >
             <X className="h-5 w-5" />
           </button>
@@ -1060,7 +1175,7 @@ export function SharedDeckImportModal({
             </div>
 
             {/* Also add to FSRS checkbox */}
-            <label className="flex cursor-pointer items-center justify-between gap-3 rounded-2xl border border-[#E4DCCE] bg-white p-3.5 transition hover:border-[#0D6E6E]/50 dark:border-[#213840] dark:bg-[#132329] dark:hover:border-[#2DD4BF]/50">
+            <label className="flex cursor-pointer touch-manipulation items-center justify-between gap-3 rounded-2xl border border-[#E4DCCE] bg-white p-3.5 transition hover:border-[#0D6E6E]/50 hover:bg-[#F2ECE1]/60 dark:border-[#213840] dark:bg-[#132329] dark:hover:border-[#2DD4BF]/50 dark:hover:bg-[#1E3640]">
               <div className="min-w-0">
                 <div className="text-xs sm:text-sm font-semibold text-[#142126] dark:text-[#F1F5F9]">
                   {t('FSRS މުރާޖަޢާ ލިސްޓަށްވެސް ލާ', 'Also add words to FSRS queue', lang)}
@@ -1090,14 +1205,14 @@ export function SharedDeckImportModal({
             <button
               type="button"
               onClick={onClose}
-              className="cursor-pointer rounded-xl border border-[#E4DCCE] bg-[#FAF7F2] px-4 py-2 text-xs font-semibold text-[#52636A] transition hover:bg-[#F2ECE1] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#9BB0B8] dark:hover:bg-[#1E3640]"
+              className="cursor-pointer touch-manipulation rounded-xl border border-[#E4DCCE] bg-[#FAF7F2] px-4 py-2 text-xs font-semibold text-[#52636A] transition hover:bg-[#F2ECE1] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#9BB0B8] dark:hover:bg-[#1E3640] dark:hover:text-[#F1F5F9]"
             >
               {t('ކެންސަލް', 'Cancel', lang)}
             </button>
             <button
               type="submit"
               disabled={!canImport}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#0D6E6E] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#095555] disabled:cursor-not-allowed disabled:opacity-50 dark:bg-[#2DD4BF] dark:text-[#0B161A] dark:hover:bg-[#14B8A6]"
+              className="inline-flex cursor-pointer touch-manipulation items-center gap-1.5 rounded-xl bg-[#0D6E6E] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#095555] disabled:cursor-not-allowed disabled:opacity-50 dark:bg-[#2DD4BF] dark:text-[#0B161A] dark:hover:bg-[#14B8A6]"
             >
               <Download className="h-4 w-4 shrink-0" />
               <span>{t('ލިސްޓު އިމްޕޯޓްކުރޭ', 'Import Deck', lang)}</span>
@@ -1176,7 +1291,7 @@ export function AddToDeckPicker({
             type="button"
             onClick={onClose}
             aria-label={t('ބަންދުކުރޭ', 'Close', lang)}
-            className="cursor-pointer rounded-xl p-1.5 text-[#52636A] transition hover:bg-[#F2ECE1] dark:text-[#9BB0B8] dark:hover:bg-[#1E3640]"
+            className="cursor-pointer touch-manipulation rounded-xl p-1.5 text-[#52636A] transition hover:bg-[#F2ECE1] hover:text-[#142126] dark:text-[#9BB0B8] dark:hover:bg-[#1E3640] dark:hover:text-[#F1F5F9]"
           >
             <X className="h-5 w-5" />
           </button>
@@ -1235,9 +1350,9 @@ export function AddToDeckPicker({
                     void triggerHaptic('light');
                     onToggleWord(col.id, entry.id);
                   }}
-                  className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-2xl border px-3.5 py-2.5 text-start transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                  className={`flex w-full cursor-pointer touch-manipulation items-center justify-between gap-3 rounded-2xl border px-3.5 py-2.5 text-start transition disabled:cursor-not-allowed disabled:opacity-50 ${
                     included
-                      ? 'border-[#0D6E6E] bg-[#0D6E6E]/10 dark:border-[#2DD4BF] dark:bg-[#2DD4BF]/15'
+                      ? 'border-[#0D6E6E] bg-[#0D6E6E]/10 hover:bg-[#0D6E6E]/15 dark:border-[#2DD4BF] dark:bg-[#2DD4BF]/15 dark:hover:bg-[#2DD4BF]/25'
                       : 'border-[#E4DCCE] bg-white hover:border-[#0D6E6E]/50 hover:bg-[#F2ECE1]/60 dark:border-[#213840] dark:bg-[#132329] dark:hover:border-[#2DD4BF]/50 dark:hover:bg-[#1E3640]'
                   }`}
                 >
@@ -1295,7 +1410,7 @@ export function AddToDeckPicker({
             <button
               type="submit"
               disabled={!newDeckName.trim()}
-              className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-xl bg-[#0D6E6E] px-3.5 py-2 text-xs font-bold text-white transition hover:bg-[#095555] disabled:cursor-not-allowed disabled:opacity-50 dark:bg-[#2DD4BF] dark:text-[#0B161A] dark:hover:bg-[#14B8A6]"
+              className="inline-flex shrink-0 cursor-pointer touch-manipulation items-center gap-1 rounded-xl bg-[#0D6E6E] px-3.5 py-2 text-xs font-bold text-white transition hover:bg-[#095555] disabled:cursor-not-allowed disabled:opacity-50 dark:bg-[#2DD4BF] dark:text-[#0B161A] dark:hover:bg-[#14B8A6]"
             >
               <Plus className="h-4 w-4 shrink-0" />
               <span>{t('ހަދާފައި ލާ', 'Create & Add', lang)}</span>

@@ -43,6 +43,110 @@ export interface WordGraphBuildInput {
   maxNodes?: number;
 }
 
+export interface WordGraphPoint {
+  x: number;
+  y: number;
+}
+
+export interface WordGraphTransform {
+  x: number;
+  y: number;
+  scale: number;
+}
+
+const DEFAULT_MIN_SCALE = 0.45;
+const DEFAULT_MAX_SCALE = 2.4;
+
+function normalizeZero(value: number): number {
+  return Object.is(value, -0) ? 0 : value;
+}
+
+/**
+ * Pure helper that zooms a canvas transform toward `targetScale` while keeping
+ * the world coordinate currently under `viewPoint` pinned to `viewPoint`.
+ */
+export function zoomTransformAroundPoint(
+  transform: WordGraphTransform,
+  targetScale: number,
+  viewPoint: WordGraphPoint,
+  minScale: number = DEFAULT_MIN_SCALE,
+  maxScale: number = DEFAULT_MAX_SCALE
+): WordGraphTransform {
+  const safeMin = Math.max(1e-4, Math.min(minScale, maxScale));
+  const safeMax = Math.max(safeMin, maxScale);
+  const currentScale =
+    Number.isFinite(transform.scale) && transform.scale > 0
+      ? transform.scale
+      : 1;
+  const clampedTarget = Number.isFinite(targetScale)
+    ? Math.max(safeMin, Math.min(safeMax, targetScale))
+    : Math.max(safeMin, Math.min(safeMax, currentScale));
+
+  const ratio = clampedTarget / currentScale;
+  const nextX = viewPoint.x - (viewPoint.x - transform.x) * ratio;
+  const nextY = viewPoint.y - (viewPoint.y - transform.y) * ratio;
+
+  return {
+    x: normalizeZero(nextX),
+    y: normalizeZero(nextY),
+    scale: clampedTarget,
+  };
+}
+
+/**
+ * Pure helper that computes the updated pan+zoom transform for a two-finger
+ * pinch gesture between `(prevP1, prevP2)` and `(nextP1, nextP2)` in SVG
+ * viewBox coordinates. Anchors zoom at the live pinch midpoint while allowing
+ * simultaneous two-finger panning, and guards safely against zero distance.
+ */
+export function computePinchTransform(
+  transform: WordGraphTransform,
+  prevP1: WordGraphPoint,
+  prevP2: WordGraphPoint,
+  nextP1: WordGraphPoint,
+  nextP2: WordGraphPoint,
+  minScale: number = DEFAULT_MIN_SCALE,
+  maxScale: number = DEFAULT_MAX_SCALE
+): WordGraphTransform {
+  const safeMin = Math.max(1e-4, Math.min(minScale, maxScale));
+  const safeMax = Math.max(safeMin, maxScale);
+  const currentScale =
+    Number.isFinite(transform.scale) && transform.scale > 0
+      ? transform.scale
+      : 1;
+
+  const prevMidX = (prevP1.x + prevP2.x) * 0.5;
+  const prevMidY = (prevP1.y + prevP2.y) * 0.5;
+  const nextMidX = (nextP1.x + nextP2.x) * 0.5;
+  const nextMidY = (nextP1.y + nextP2.y) * 0.5;
+
+  const prevDist = Math.hypot(prevP2.x - prevP1.x, prevP2.y - prevP1.y);
+  const nextDist = Math.hypot(nextP2.x - nextP1.x, nextP2.y - nextP1.y);
+
+  // Guard against collapsed/zero-distance finger positions: preserve pure midpoint pan
+  if (prevDist < 1e-4 || nextDist < 1e-4) {
+    const clampedCurrent = Math.max(safeMin, Math.min(safeMax, currentScale));
+    return {
+      x: normalizeZero(transform.x + (nextMidX - prevMidX)),
+      y: normalizeZero(transform.y + (nextMidY - prevMidY)),
+      scale: clampedCurrent,
+    };
+  }
+
+  const targetScale = currentScale * (nextDist / prevDist);
+  const nextScale = Math.max(safeMin, Math.min(safeMax, targetScale));
+
+  // World coordinate under previous pinch midpoint stays pinned under next pinch midpoint
+  const worldX = (prevMidX - transform.x) / currentScale;
+  const worldY = (prevMidY - transform.y) / currentScale;
+
+  return {
+    x: normalizeZero(nextMidX - worldX * nextScale),
+    y: normalizeZero(nextMidY - worldY * nextScale),
+    scale: nextScale,
+  };
+}
+
 type NeighborRelation = Exclude<WordGraphRelation, 'center'>;
 
 const DEFAULT_MAX_NODES = 24;

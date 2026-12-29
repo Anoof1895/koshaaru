@@ -220,7 +220,7 @@ export function DailyWordsView({
               className={`thaana-pill inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-2.5 py-1 text-xs font-semibold transition ${
                 active
                   ? 'border-[#0D6E6E] bg-[#0D6E6E] text-white shadow-xs dark:border-[#2DD4BF] dark:bg-[#2DD4BF] dark:text-[#0B161A]'
-                  : 'border-[#E4DCCE] bg-white text-[#142126] hover:border-[#0D6E6E]/50 dark:border-[#213840] dark:bg-[#132329] dark:text-[#F1F5F9]'
+                  : 'border-[#E4DCCE] bg-white text-[#142126] hover:border-[#0D6E6E]/50 hover:bg-[#F2ECE1] dark:border-[#213840] dark:bg-[#132329] dark:text-[#F1F5F9] dark:hover:border-[#2DD4BF]/50 dark:hover:bg-[#1E3640]'
               }`}
             >
               <CategoryIcon category={cat} className="h-3.5 w-3.5 shrink-0" />
@@ -306,8 +306,8 @@ export function DailyWordsView({
             onClick={() => setMobileDecksOpen((v) => !v)}
             className={`inline-flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition ${
               mobileDecksOpen || hasActiveTopicDecks || hasActiveCustomDecks
-                ? 'border-[#0D6E6E] bg-[#0D6E6E]/10 text-[#0D6E6E] dark:border-[#2DD4BF] dark:bg-[#2DD4BF]/15 dark:text-[#2DD4BF]'
-                : 'border-[#E4DCCE] bg-[#FAF7F2] text-[#142126] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#F1F5F9]'
+                ? 'border-[#0D6E6E] bg-[#0D6E6E]/10 text-[#0D6E6E] hover:bg-[#0D6E6E]/16 dark:border-[#2DD4BF] dark:bg-[#2DD4BF]/15 dark:text-[#2DD4BF] dark:hover:bg-[#2DD4BF]/24'
+                : 'border-[#E4DCCE] bg-[#FAF7F2] text-[#142126] hover:border-[#0D6E6E]/50 hover:bg-[#F2ECE1] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#F1F5F9] dark:hover:border-[#2DD4BF]/50 dark:hover:bg-[#1E3640]'
             }`}
           >
             <span className="flex min-w-0 items-center gap-1.5">
@@ -330,7 +330,7 @@ export function DailyWordsView({
               type="button"
               onClick={onRefreshUncompleted}
               title={t('އައު ބަސްތަކެއް ގެނޭ', 'Shuffle Unstudied', lang)}
-              className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-[#E4DCCE] bg-[#FAF7F2] px-2.5 py-1.5 text-xs font-semibold text-[#52636A] transition hover:border-[#0D6E6E] hover:text-[#0D6E6E] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#9BB0B8] dark:hover:text-[#2DD4BF]"
+              className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-[#E4DCCE] bg-[#FAF7F2] px-2.5 py-1.5 text-xs font-semibold text-[#52636A] transition hover:border-[#0D6E6E] hover:bg-[#F2ECE1] hover:text-[#0D6E6E] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#9BB0B8] dark:hover:border-[#2DD4BF]/50 dark:hover:bg-[#1E3640] dark:hover:text-[#2DD4BF]"
             >
               <RefreshCw className="h-3.5 w-3.5 shrink-0" />
               <span dir={textDir} className="leading-[1.7]">
@@ -346,8 +346,8 @@ export function DailyWordsView({
               onClick={() => setShowBundleTip((v) => !v)}
               className={`inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl border transition ${
                 showBundleTip
-                  ? 'border-[#0D6E6E] bg-[#0D6E6E]/10 text-[#0D6E6E] dark:border-[#2DD4BF] dark:text-[#2DD4BF]'
-                  : 'border-[#E4DCCE] bg-[#FAF7F2] text-[#52636A] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#9BB0B8]'
+                  ? 'border-[#0D6E6E] bg-[#0D6E6E]/10 text-[#0D6E6E] hover:bg-[#0D6E6E]/16 dark:border-[#2DD4BF] dark:bg-[#2DD4BF]/15 dark:text-[#2DD4BF] dark:hover:bg-[#2DD4BF]/25'
+                  : 'border-[#E4DCCE] bg-[#FAF7F2] text-[#52636A] hover:border-[#0D6E6E]/50 hover:bg-[#F2ECE1] hover:text-[#142126] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#9BB0B8] dark:hover:border-[#2DD4BF]/50 dark:hover:bg-[#1E3640] dark:hover:text-[#F1F5F9]'
               }`}
             >
               <HelpCircle className="h-3.5 w-3.5" />
@@ -384,7 +384,7 @@ export function DailyWordsView({
                     className={`thaana-pill cursor-pointer rounded-full border px-2.5 py-0.5 text-xs font-medium transition ${
                       active
                         ? 'border-[#0D6E6E] bg-[#0D6E6E]/12 text-[#0D6E6E] dark:border-[#2DD4BF] dark:bg-[#2DD4BF]/15 dark:text-[#2DD4BF]'
-                        : 'border-[#E4DCCE] bg-transparent text-[#52636A] hover:bg-[#F2ECE1] dark:border-[#213840] dark:text-[#9BB0B8] dark:hover:bg-[#182C33] dark:hover:text-[#F1F5F9]'
+                        : 'border-[#E4DCCE] bg-transparent text-[#52636A] hover:bg-[#F2ECE1] dark:border-[#213840] dark:text-[#9BB0B8] dark:hover:bg-[#1E3640] dark:hover:text-[#F1F5F9]'
                     }`}
                   >
                     {formatBiLabel(DECK_LABELS[deck], lang)}
@@ -508,7 +508,7 @@ export function DailyWordsView({
                     className={`thaana-pill cursor-pointer rounded-full border px-2.5 py-0.5 text-xs font-medium transition ${
                       active
                         ? 'border-[#0D6E6E] bg-[#0D6E6E]/12 text-[#0D6E6E] dark:border-[#2DD4BF] dark:bg-[#2DD4BF]/15 dark:text-[#2DD4BF]'
-                        : 'border-[#E4DCCE] bg-transparent text-[#52636A] hover:bg-[#F2ECE1] dark:border-[#213840] dark:text-[#9BB0B8] dark:hover:bg-[#182C33] dark:hover:text-[#F1F5F9]'
+                        : 'border-[#E4DCCE] bg-transparent text-[#52636A] hover:bg-[#F2ECE1] dark:border-[#213840] dark:text-[#9BB0B8] dark:hover:bg-[#1E3640] dark:hover:text-[#F1F5F9]'
                     }`}
                   >
                     {formatBiLabel(DECK_LABELS[deck], lang)}

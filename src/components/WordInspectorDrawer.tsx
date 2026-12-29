@@ -105,12 +105,15 @@ export function WordInspectorDrawer({
   onSelectCategory,
 }: Props) {
   const drawerRef = useRef<HTMLElement>(null);
+  const bodyScrollRef = useRef<HTMLDivElement>(null);
   const [trailLabels, setTrailLabels] = useState<Record<number, string>>({});
   const [copied, setCopied] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
   const [viewMode, setViewMode] = useState<'details' | 'web'>('details');
   const [workerGraph, setWorkerGraph] = useState<WordGraphData | null>(null);
   const [deckPickerOpen, setDeckPickerOpen] = useState(false);
   const copyTimerRef = useRef<number | null>(null);
+  const copyLinkTimerRef = useRef<number | null>(null);
 
   useOverlayDialog(open, onClose, drawerRef);
 
@@ -119,14 +122,20 @@ export function WordInspectorDrawer({
       setViewMode('details');
       setDeckPickerOpen(false);
       setWorkerGraph(null);
+      setCopiedLink(false);
     }
   }, [open]);
 
   useEffect(() => {
     setCopied(false);
+    setCopiedLink(false);
     if (copyTimerRef.current !== null) {
       window.clearTimeout(copyTimerRef.current);
       copyTimerRef.current = null;
+    }
+    if (copyLinkTimerRef.current !== null) {
+      window.clearTimeout(copyLinkTimerRef.current);
+      copyLinkTimerRef.current = null;
     }
     if (detail?.entry) {
       setTrailLabels((prev) => ({
@@ -137,6 +146,53 @@ export function WordInspectorDrawer({
   }, [detail]);
 
   const entryId = detail?.entry?.id ?? null;
+
+  // Smoothly scroll drawer body back to top whenever navigating to a different word
+  useEffect(() => {
+    if (!open || entryId === null) return;
+    const container = bodyScrollRef.current;
+    if (!container) return;
+    if (typeof container.scrollTo === 'function') {
+      container.scrollTo({ top: 0, behavior: 'smooth' });
+    } else {
+      container.scrollTop = 0;
+    }
+  }, [open, entryId]);
+
+  // Drawer keyboard shortcuts: w -> toggle Details/Word Web, r -> Next Random, Backspace -> trail back
+  const drawerShortcutRef = useRef<(e: KeyboardEvent) => void>(() => {});
+  drawerShortcutRef.current = (e: KeyboardEvent) => {
+    if (!open || deckPickerOpen) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+    const target = e.target;
+    if (
+      target instanceof Element &&
+      (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) ||
+        (target instanceof HTMLElement && target.isContentEditable))
+    ) {
+      return;
+    }
+    const key = e.key;
+    if (key === 'w' || key === 'W') {
+      e.preventDefault();
+      setViewMode((prev) => (prev === 'details' ? 'web' : 'details'));
+    } else if (key === 'r' || key === 'R') {
+      if (!loading) {
+        e.preventDefault();
+        onNextRandom();
+      }
+    } else if (key === 'Backspace' && trail.length > 1) {
+      e.preventDefault();
+      onJumpToIndex(trail.length - 2);
+    }
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => drawerShortcutRef.current(e);
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open]);
 
   useEffect(() => {
     if (!open || viewMode !== 'web' || entryId === null || !getWordWebData) {
@@ -173,6 +229,9 @@ export function WordInspectorDrawer({
       if (copyTimerRef.current !== null) {
         window.clearTimeout(copyTimerRef.current);
       }
+      if (copyLinkTimerRef.current !== null) {
+        window.clearTimeout(copyLinkTimerRef.current);
+      }
     };
   }, []);
 
@@ -189,6 +248,9 @@ export function WordInspectorDrawer({
     workerGraph && entry && workerGraph.centerId === entry.id
       ? workerGraph
       : fallbackGraph;
+  const webConnectionCount = activeGraph
+    ? Math.max(0, activeGraph.nodes.length - 1)
+    : 0;
   const textDir = getUiDirection(lang);
 
   const handleCopySummary = async () => {
@@ -206,6 +268,24 @@ export function WordInspectorDrawer({
       copyTimerRef.current = window.setTimeout(() => {
         setCopied(false);
         copyTimerRef.current = null;
+      }, 1800);
+    } catch {
+      // Ignore clipboard failures
+    }
+  };
+
+  const handleCopyWordLink = async () => {
+    if (!entry || typeof window === 'undefined') return;
+    const url = `${window.location.origin}${window.location.pathname}?word=${entry.id}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedLink(true);
+      if (copyLinkTimerRef.current !== null) {
+        window.clearTimeout(copyLinkTimerRef.current);
+      }
+      copyLinkTimerRef.current = window.setTimeout(() => {
+        setCopiedLink(false);
+        copyLinkTimerRef.current = null;
       }, 1800);
     } catch {
       // Ignore clipboard failures
@@ -232,7 +312,7 @@ export function WordInspectorDrawer({
               <button
                 type="button"
                 onClick={() => onJumpToIndex(trail.length - 2)}
-                className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-[#E4DCCE] bg-[#FAF7F2] px-2.5 py-1.5 text-xs font-medium text-[#142126] hover:bg-[#F2ECE1] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#F1F5F9] dark:hover:bg-[#213840]"
+                className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-[#E4DCCE] bg-[#FAF7F2] px-2.5 py-1.5 text-xs font-medium text-[#142126] hover:bg-[#F2ECE1] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#F1F5F9] dark:hover:bg-[#1E3640]"
               >
                 {lang === 'en' ? (
                   <ArrowLeft className="h-3.5 w-3.5" />
@@ -267,8 +347,8 @@ export function WordInspectorDrawer({
               onClick={() => onToggleEnglish(!showEnglish)}
               className={`inline-flex cursor-pointer items-center gap-1 rounded-xl border px-2.5 py-1 text-xs font-medium transition ${
                 showEnglish
-                  ? 'border-[#0D6E6E]/40 bg-[#0D6E6E]/10 text-[#0D6E6E] dark:border-[#2DD4BF]/40 dark:bg-[#2DD4BF]/15 dark:text-[#2DD4BF]'
-                  : 'border-[#E4DCCE] bg-[#FAF7F2] text-[#52636A] hover:border-[#0D6E6E] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#9BB0B8]'
+                  ? 'border-[#0D6E6E]/40 bg-[#0D6E6E]/10 text-[#0D6E6E] hover:bg-[#0D6E6E]/18 dark:border-[#2DD4BF]/40 dark:bg-[#2DD4BF]/15 dark:text-[#2DD4BF] dark:hover:bg-[#2DD4BF]/25'
+                  : 'border-[#E4DCCE] bg-[#FAF7F2] text-[#52636A] hover:border-[#0D6E6E] hover:bg-[#F2ECE1] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#9BB0B8] dark:hover:border-[#2DD4BF]/50 dark:hover:bg-[#1E3640] dark:hover:text-[#F1F5F9]'
               }`}
             >
               <Languages className="h-3.5 w-3.5" />
@@ -278,7 +358,7 @@ export function WordInspectorDrawer({
               type="button"
               onClick={onClose}
               aria-label="Close"
-              className="cursor-pointer rounded-xl p-2 text-[#52636A] hover:bg-[#F2ECE1] dark:text-[#9BB0B8] dark:hover:bg-[#182C33]"
+              className="cursor-pointer rounded-xl p-2 text-[#52636A] transition hover:bg-[#F2ECE1] dark:text-[#9BB0B8] dark:hover:bg-[#1E3640]"
             >
               <X className="h-5 w-5" />
             </button>
@@ -351,12 +431,24 @@ export function WordInspectorDrawer({
             >
               <Waypoints className="h-3.5 w-3.5 shrink-0" />
               <span>{t('ބަސް ވިއުގަ', 'Word Web', lang)}</span>
+              {webConnectionCount > 0 && (
+                <span
+                  dir="ltr"
+                  className={`rounded-full px-1.5 py-0.2 font-mono text-[10px] font-bold ${
+                    viewMode === 'web'
+                      ? 'bg-white/20 text-white dark:bg-[#0B161A]/20 dark:text-[#0B161A]'
+                      : 'bg-[#E4DCCE]/80 text-[#52636A] dark:bg-[#132329] dark:text-[#2DD4BF]'
+                  }`}
+                >
+                  {webConnectionCount}
+                </span>
+              )}
             </button>
           </div>
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6">
+        <div ref={bodyScrollRef} className="flex-1 overflow-y-auto p-4 sm:p-6">
           {loading || !detail || !entry ? (
             <div className="space-y-4 animate-pulse">
               <div className="h-10 w-44 rounded-xl bg-[#E4DCCE]/70 dark:bg-[#213840]" />
@@ -507,8 +599,8 @@ export function WordInspectorDrawer({
                       onClick={() => onToggleKnown(entry.id)}
                       className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
                         isKnown
-                          ? 'border-emerald-500/40 bg-emerald-500/12 text-emerald-800 dark:text-emerald-300'
-                          : 'border-[#E4DCCE] bg-[#FAF7F2] text-[#52636A] hover:bg-[#F2ECE1] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#9BB0B8] dark:hover:bg-[#213840]'
+                          ? 'border-emerald-500/40 bg-emerald-500/12 text-emerald-800 hover:bg-emerald-500/20 dark:text-emerald-300 dark:hover:bg-emerald-500/20'
+                          : 'border-[#E4DCCE] bg-[#FAF7F2] text-[#52636A] hover:bg-[#F2ECE1] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#9BB0B8] dark:hover:bg-[#1E3640] dark:hover:text-[#F1F5F9]'
                       }`}
                     >
                       <CheckCircle2 className="h-3.5 w-3.5" />
@@ -737,16 +829,39 @@ export function WordInspectorDrawer({
         {/* Sticky Discovery & Share Footer */}
         <div className="safe-bottom-bar flex items-center justify-between gap-2 border-t border-[#E4DCCE] bg-white/95 px-4 pt-3 backdrop-blur dark:border-[#213840] dark:bg-[#132329]/95">
           {entry ? (
-            <button
-              type="button"
-              onClick={() => onShareEntry(entry)}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#E4DCCE] bg-[#FAF7F2] px-3.5 py-2 text-xs font-semibold text-[#142126] transition hover:border-[#0D6E6E] hover:text-[#0D6E6E] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#F1F5F9] dark:hover:border-[#2DD4BF] dark:hover:text-[#2DD4BF]"
-            >
-              <Share2 className="h-4 w-4 text-[#0D6E6E] dark:text-[#2DD4BF]" />
-              <span dir={textDir}>
-                {t('ބަސް ކާޑު ޙިއްޞާކުރޭ (PNG)', 'Share Card (PNG)', lang)}
-              </span>
-            </button>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => onShareEntry(entry)}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#E4DCCE] bg-[#FAF7F2] px-3 py-2 text-xs font-semibold text-[#142126] transition hover:border-[#0D6E6E] hover:bg-[#F2ECE1] hover:text-[#0D6E6E] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#F1F5F9] dark:hover:border-[#2DD4BF] dark:hover:bg-[#1E3640] dark:hover:text-[#2DD4BF]"
+              >
+                <Share2 className="h-4 w-4 shrink-0 text-[#0D6E6E] dark:text-[#2DD4BF]" />
+                <span dir={textDir}>
+                  {t('ބަސް ކާޑު (PNG)', 'Share Card', lang)}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleCopyWordLink()}
+                title={t('މި ބަހުގެ ލިންކު ކޮޕީކުރޭ', 'Copy direct link to this word', lang)}
+                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-2.5 sm:px-3 py-2 text-xs font-semibold transition ${
+                  copiedLink
+                    ? 'border-emerald-500/40 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+                    : 'border-[#E4DCCE] bg-[#FAF7F2] text-[#52636A] hover:border-[#0D6E6E] hover:bg-[#F2ECE1] hover:text-[#0D6E6E] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#9BB0B8] dark:hover:border-[#2DD4BF] dark:hover:bg-[#1E3640] dark:hover:text-[#2DD4BF]'
+                }`}
+              >
+                {copiedLink ? (
+                  <Check className="h-3.5 w-3.5 shrink-0" />
+                ) : (
+                  <Link2 className="h-3.5 w-3.5 shrink-0" />
+                )}
+                <span dir={textDir}>
+                  {copiedLink
+                    ? t('ކޮޕީވެއްޖެ', 'Copied', lang)
+                    : t('ލިންކު ކޮޕީ', 'Copy Link', lang)}
+                </span>
+              </button>
+            </div>
           ) : (
             <div />
           )}

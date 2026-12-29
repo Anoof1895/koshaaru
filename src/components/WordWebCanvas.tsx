@@ -4,6 +4,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
 import {
@@ -18,11 +19,15 @@ import {
   Waypoints,
 } from 'lucide-react';
 import type { ThemeMode, UiLanguage } from '../types/dictionary.ts';
-import type {
-  WordGraphData,
-  WordGraphEdge,
-  WordGraphNode,
-  WordGraphRelation,
+import {
+  computePinchTransform,
+  zoomTransformAroundPoint,
+  type WordGraphData,
+  type WordGraphEdge,
+  type WordGraphNode,
+  type WordGraphPoint,
+  type WordGraphRelation,
+  type WordGraphTransform,
 } from '../lib/wordGraph.ts';
 import { getUiDirection, t } from '../lib/labels.ts';
 
@@ -51,9 +56,35 @@ interface RelationPalette {
 
 const MIN_SCALE = 0.45;
 const MAX_SCALE = 2.4;
+const DOUBLE_TAP_ZOOM_SCALE = 1.55;
+const DOUBLE_TAP_MAX_DELAY_MS = 320;
+const DOUBLE_TAP_MAX_DIST_PX = 34;
 const VIEWPORT_WIDTH = 640;
 const VIEWPORT_HEIGHT = 440;
 const DRAG_CLICK_THRESHOLD_PX = 6;
+
+function clientToViewBox(
+  svg: SVGSVGElement | null,
+  clientX: number,
+  clientY: number
+): WordGraphPoint {
+  if (!svg) return { x: 0, y: 0 };
+  const rect = svg.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return { x: 0, y: 0 };
+  // Account for default SVG preserveAspectRatio="xMidYMid meet"
+  const fitScale = Math.min(
+    rect.width / VIEWPORT_WIDTH,
+    rect.height / VIEWPORT_HEIGHT
+  );
+  const renderedWidth = VIEWPORT_WIDTH * fitScale;
+  const renderedHeight = VIEWPORT_HEIGHT * fitScale;
+  const offsetX = rect.left + (rect.width - renderedWidth) * 0.5;
+  const offsetY = rect.top + (rect.height - renderedHeight) * 0.5;
+  return {
+    x: (clientX - offsetX) / fitScale - VIEWPORT_WIDTH * 0.5,
+    y: (clientY - offsetY) / fitScale - VIEWPORT_HEIGHT * 0.5,
+  };
+}
 
 function getRelationPalettes(
   isDark: boolean
@@ -312,11 +343,11 @@ export function WordWebCanvas({
 
   const initialFitScale = useMemo(() => computeInitialFitScale(graph), [graph]);
 
-  const [transform, setTransform] = useState<{
-    x: number;
-    y: number;
-    scale: number;
-  }>({ x: 0, y: 0, scale: initialFitScale });
+  const [transform, setTransform] = useState<WordGraphTransform>({
+    x: 0,
+    y: 0,
+    scale: initialFitScale,
+  });
   const [hoveredId, setHoveredId] = useState<number | null>(null);
   const [selectedPreviewId, setSelectedPreviewId] = useState<number>(
     graph.centerId
@@ -326,23 +357,39 @@ export function WordWebCanvas({
   const [isDragging, setIsDragging] = useState(false);
 
   const svgRef = useRef<SVGSVGElement | null>(null);
+  const activePointersRef = useRef<
+    Map<number, { clientX: number; clientY: number }>
+  >(new Map());
   const suppressClickNodeIdRef = useRef<number | null>(null);
-  const dragStateRef = useRef<{
-    active: boolean;
-    pointerId: number;
+  const suppressClickUntilRef = useRef<number>(0);
+  const gestureRef = useRef<{
+    mode: 'none' | 'pan' | 'pinch';
+    primaryPointerId: number;
     startClientX: number;
     startClientY: number;
-    originX: number;
-    originY: number;
+    lastViewX: number;
+    lastViewY: number;
     moved: boolean;
+    pinchOccurred: boolean;
+    startedOnNode: boolean;
+    startedNodeId: number | null;
+    lastEmptyTapTime: number;
+    lastEmptyTapClientX: number;
+    lastEmptyTapClientY: number;
   }>({
-    active: false,
-    pointerId: -1,
+    mode: 'none',
+    primaryPointerId: -1,
     startClientX: 0,
     startClientY: 0,
-    originX: 0,
-    originY: 0,
+    lastViewX: 0,
+    lastViewY: 0,
     moved: false,
+    pinchOccurred: false,
+    startedOnNode: false,
+    startedNodeId: null,
+    lastEmptyTapTime: 0,
+    lastEmptyTapClientX: 0,
+    lastEmptyTapClientY: 0,
   });
 
   // Reset camera & preview whenever centered word changes
@@ -351,6 +398,13 @@ export function WordWebCanvas({
     setHoveredId(null);
     setSelectedPreviewId(graph.centerId);
     setActiveRelationFilter(null);
+    activePointersRef.current.clear();
+    gestureRef.current.mode = 'none';
+    gestureRef.current.pinchOccurred = false;
+    gestureRef.current.moved = false;
+    gestureRef.current.startedOnNode = false;
+    gestureRef.current.startedNodeId = null;
+    setIsDragging(false);
   }, [graph.centerId, initialFitScale]);
 
   const nodeMap = useMemo(() => {
@@ -406,20 +460,47 @@ export function WordWebCanvas({
     return set;
   }, [graph.edges, hoveredId]);
 
-  const adjustScale = useCallback((factor: number) => {
-    setTransform((prev) => {
-      const nextScale = Math.max(
-        MIN_SCALE,
-        Math.min(MAX_SCALE, Math.round(prev.scale * factor * 100) / 100)
+  const adjustScale = useCallback(
+    (factor: number, anchor: WordGraphPoint = { x: 0, y: 0 }) => {
+      setTransform((prev) =>
+        zoomTransformAroundPoint(
+          prev,
+          prev.scale * factor,
+          anchor,
+          MIN_SCALE,
+          MAX_SCALE
+        )
       );
-      return { ...prev, scale: nextScale };
-    });
-  }, []);
+    },
+    []
+  );
 
   const handleResetView = useCallback(() => {
     setTransform({ x: 0, y: 0, scale: initialFitScale });
     setActiveRelationFilter(null);
   }, [initialFitScale]);
+
+  const toggleDoubleTapZoom = useCallback(
+    (viewPoint: WordGraphPoint) => {
+      setTransform((prev) => {
+        const isAtInitialZoom =
+          Math.abs(prev.scale - initialFitScale) /
+            Math.max(initialFitScale, 0.01) <=
+            0.06 && Math.hypot(prev.x, prev.y) < 20;
+        if (isAtInitialZoom) {
+          return zoomTransformAroundPoint(
+            prev,
+            DOUBLE_TAP_ZOOM_SCALE,
+            viewPoint,
+            MIN_SCALE,
+            MAX_SCALE
+          );
+        }
+        return { x: 0, y: 0, scale: initialFitScale };
+      });
+    },
+    [initialFitScale]
+  );
 
   const hasConnections =
     graph.counts.base +
@@ -428,68 +509,219 @@ export function WordWebCanvas({
       graph.counts.backlink >
       0 && graph.nodes.length > 1;
 
-  // Attach non-passive wheel listener so preventDefault never triggers passive-listener warnings
+  // Attach non-passive wheel listener so cursor-anchored wheel/trackpad pinch never warns
   useEffect(() => {
     if (!hasConnections) return;
     const el = svgRef.current;
     if (!el) return;
     const onWheel = (ev: WheelEvent) => {
       ev.preventDefault();
-      const factor = ev.deltaY < 0 ? 1.14 : 0.88;
-      adjustScale(factor);
+      const viewPoint = clientToViewBox(el, ev.clientX, ev.clientY);
+      let factor: number;
+      if (ev.ctrlKey) {
+        // Trackpad pinch-zoom emits wheel events with ctrlKey=true and fine deltaY
+        const clampedDelta = Math.max(-45, Math.min(45, ev.deltaY));
+        factor = Math.exp(-clampedDelta * 0.012);
+      } else {
+        factor = ev.deltaY < 0 ? 1.14 : 0.88;
+      }
+      setTransform((prev) =>
+        zoomTransformAroundPoint(
+          prev,
+          prev.scale * factor,
+          viewPoint,
+          MIN_SCALE,
+          MAX_SCALE
+        )
+      );
     };
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => {
       el.removeEventListener('wheel', onWheel);
     };
-  }, [adjustScale, hasConnections]);
+  }, [hasConnections]);
 
   const handlePointerDown = useCallback(
     (ev: ReactPointerEvent<SVGSVGElement>) => {
       if (ev.button !== 0 && ev.pointerType === 'mouse') return;
-      // Do not hijack pointer capture if starting directly on a node button so clicks fire reliably
-      const targetEl = ev.target as Element | null;
-      if (targetEl?.closest('[data-word-node="true"]')) return;
 
-      dragStateRef.current = {
-        active: true,
-        pointerId: ev.pointerId,
-        startClientX: ev.clientX,
-        startClientY: ev.clientY,
-        originX: transform.x,
-        originY: transform.y,
-        moved: false,
-      };
-      setIsDragging(true);
-      try {
-        ev.currentTarget.setPointerCapture(ev.pointerId);
-      } catch {
-        // Ignore capture failures in synthetic environments
+      const svg = svgRef.current;
+      const pointers = activePointersRef.current;
+      pointers.set(ev.pointerId, {
+        clientX: ev.clientX,
+        clientY: ev.clientY,
+      });
+
+      const targetEl = ev.target as Element | null;
+      const nodeEl = targetEl?.closest('[data-word-node="true"]');
+      const startedOnNode = Boolean(nodeEl);
+      const rawNodeId = nodeEl?.getAttribute('data-word-node-id');
+      const parsedNodeId =
+        rawNodeId !== null && rawNodeId !== undefined
+          ? Number(rawNodeId)
+          : null;
+
+      const gesture = gestureRef.current;
+
+      if (pointers.size >= 2) {
+        // Initiate two-finger pinch even if the 1st finger landed on a word node
+        gesture.mode = 'pinch';
+        gesture.pinchOccurred = true;
+        gesture.moved = true;
+        setIsDragging(true);
+        for (const pid of pointers.keys()) {
+          try {
+            ev.currentTarget.setPointerCapture(pid);
+          } catch {
+            // Ignore capture failures in synthetic environments
+          }
+        }
+        return;
+      }
+
+      const viewPt = clientToViewBox(svg, ev.clientX, ev.clientY);
+      gesture.primaryPointerId = ev.pointerId;
+      gesture.startClientX = ev.clientX;
+      gesture.startClientY = ev.clientY;
+      gesture.lastViewX = viewPt.x;
+      gesture.lastViewY = viewPt.y;
+      gesture.moved = false;
+      gesture.pinchOccurred = false;
+      gesture.startedOnNode = startedOnNode;
+      gesture.startedNodeId =
+        parsedNodeId !== null && Number.isFinite(parsedNodeId)
+          ? parsedNodeId
+          : null;
+
+      if (!startedOnNode) {
+        gesture.mode = 'pan';
+        setIsDragging(true);
+        try {
+          ev.currentTarget.setPointerCapture(ev.pointerId);
+        } catch {
+          // Ignore capture failures in synthetic environments
+        }
+      } else {
+        gesture.mode = 'none';
       }
     },
-    [transform.x, transform.y]
+    []
   );
 
   const handlePointerMove = useCallback(
     (ev: ReactPointerEvent<SVGSVGElement>) => {
-      const drag = dragStateRef.current;
-      if (!drag.active || drag.pointerId !== ev.pointerId) return;
+      const pointers = activePointersRef.current;
+      if (!pointers.has(ev.pointerId)) return;
 
-      const rawDx = ev.clientX - drag.startClientX;
-      const rawDy = ev.clientY - drag.startClientY;
-      if (Math.hypot(rawDx, rawDy) >= DRAG_CLICK_THRESHOLD_PX) {
-        drag.moved = true;
+      const svg = svgRef.current;
+      const gesture = gestureRef.current;
+
+      if (pointers.size >= 2) {
+        const iterator = pointers.entries();
+        const first = iterator.next().value as [
+          number,
+          { clientX: number; clientY: number },
+        ];
+        const second = iterator.next().value as [
+          number,
+          { clientX: number; clientY: number },
+        ];
+
+        const prevP1 = clientToViewBox(
+          svg,
+          first[1].clientX,
+          first[1].clientY
+        );
+        const prevP2 = clientToViewBox(
+          svg,
+          second[1].clientX,
+          second[1].clientY
+        );
+
+        pointers.set(ev.pointerId, {
+          clientX: ev.clientX,
+          clientY: ev.clientY,
+        });
+
+        const nextFirst = pointers.get(first[0]) ?? first[1];
+        const nextSecond = pointers.get(second[0]) ?? second[1];
+        const nextP1 = clientToViewBox(
+          svg,
+          nextFirst.clientX,
+          nextFirst.clientY
+        );
+        const nextP2 = clientToViewBox(
+          svg,
+          nextSecond.clientX,
+          nextSecond.clientY
+        );
+
+        gesture.mode = 'pinch';
+        gesture.pinchOccurred = true;
+        gesture.moved = true;
+
+        setTransform((prev) =>
+          computePinchTransform(
+            prev,
+            prevP1,
+            prevP2,
+            nextP1,
+            nextP2,
+            MIN_SCALE,
+            MAX_SCALE
+          )
+        );
+        return;
       }
 
-      const rect = svgRef.current?.getBoundingClientRect();
-      const pxToViewX = rect && rect.width > 0 ? VIEWPORT_WIDTH / rect.width : 1;
-      const pxToViewY =
-        rect && rect.height > 0 ? VIEWPORT_HEIGHT / rect.height : 1;
+      pointers.set(ev.pointerId, {
+        clientX: ev.clientX,
+        clientY: ev.clientY,
+      });
+
+      const travel = Math.hypot(
+        ev.clientX - gesture.startClientX,
+        ev.clientY - gesture.startClientY
+      );
+      if (travel >= DRAG_CLICK_THRESHOLD_PX) {
+        gesture.moved = true;
+        // Promote touch drag that started on a node into smooth canvas pan
+        if (
+          gesture.mode === 'none' &&
+          gesture.startedOnNode &&
+          ev.pointerType === 'touch'
+        ) {
+          const viewPt = clientToViewBox(svg, ev.clientX, ev.clientY);
+          gesture.mode = 'pan';
+          gesture.lastViewX = viewPt.x;
+          gesture.lastViewY = viewPt.y;
+          setIsDragging(true);
+          try {
+            ev.currentTarget.setPointerCapture(ev.pointerId);
+          } catch {
+            // Ignore capture failures
+          }
+          return;
+        }
+      }
+
+      if (
+        gesture.mode !== 'pan' ||
+        gesture.primaryPointerId !== ev.pointerId
+      ) {
+        return;
+      }
+
+      const nextView = clientToViewBox(svg, ev.clientX, ev.clientY);
+      const dx = nextView.x - gesture.lastViewX;
+      const dy = nextView.y - gesture.lastViewY;
+      gesture.lastViewX = nextView.x;
+      gesture.lastViewY = nextView.y;
 
       setTransform((prev) => ({
         ...prev,
-        x: drag.originX + rawDx * pxToViewX,
-        y: drag.originY + rawDy * pxToViewY,
+        x: prev.x + dx,
+        y: prev.y + dy,
       }));
     },
     []
@@ -497,37 +729,104 @@ export function WordWebCanvas({
 
   const handlePointerUpOrCancel = useCallback(
     (ev: ReactPointerEvent<SVGSVGElement>) => {
-      const drag = dragStateRef.current;
-      if (!drag.active || drag.pointerId !== ev.pointerId) return;
-      drag.active = false;
-      setIsDragging(false);
+      const pointers = activePointersRef.current;
+      const wasTracked = pointers.delete(ev.pointerId);
+      const gesture = gestureRef.current;
+
       try {
-        ev.currentTarget.releasePointerCapture(ev.pointerId);
+        if (ev.currentTarget.hasPointerCapture(ev.pointerId)) {
+          ev.currentTarget.releasePointerCapture(ev.pointerId);
+        }
       } catch {
         // Ignore release errors
       }
-    },
-    []
-  );
 
-  const handleNodePointerDown = useCallback(
-    (ev: ReactPointerEvent<SVGGElement>, node: WordGraphNode) => {
-      // On touch, first tap previews the node; second tap on the same node recenters
-      if (ev.pointerType === 'touch') {
-        ev.stopPropagation();
-        suppressClickNodeIdRef.current = node.id;
-        if (node.id === graph.centerId) {
-          setSelectedPreviewId(node.id);
-          return;
-        }
-        if (selectedPreviewId === node.id) {
-          onSelectWordId(node.id);
-        } else {
-          setSelectedPreviewId(node.id);
+      if (!wasTracked) return;
+
+      const svg = svgRef.current;
+
+      // Lifting 1 finger during a pinch: seamlessly rebase single-finger pan to remaining finger
+      if (pointers.size === 1) {
+        const remaining = pointers.entries().next().value as [
+          number,
+          { clientX: number; clientY: number },
+        ];
+        const remView = clientToViewBox(
+          svg,
+          remaining[1].clientX,
+          remaining[1].clientY
+        );
+        gesture.mode = 'pan';
+        gesture.primaryPointerId = remaining[0];
+        gesture.lastViewX = remView.x;
+        gesture.lastViewY = remView.y;
+        gesture.moved = true;
+        gesture.pinchOccurred = true;
+        setIsDragging(true);
+        return;
+      }
+
+      if (pointers.size > 1) return;
+
+      const isUp = ev.type === 'pointerup';
+      const didPinch = gesture.pinchOccurred;
+      const didMove = gesture.moved;
+      const startedOnNode = gesture.startedOnNode;
+      const startedNodeId = gesture.startedNodeId;
+
+      if (didPinch || didMove) {
+        suppressClickUntilRef.current = Date.now() + 350;
+      } else if (isUp && ev.pointerType === 'touch') {
+        if (startedOnNode && startedNodeId !== null) {
+          // Clean single-finger touch tap on a node: first tap previews, second tap recenters
+          suppressClickNodeIdRef.current = startedNodeId;
+          if (startedNodeId === graph.centerId) {
+            setSelectedPreviewId(startedNodeId);
+          } else if (selectedPreviewId === startedNodeId) {
+            onSelectWordId(startedNodeId);
+          } else {
+            setSelectedPreviewId(startedNodeId);
+          }
+        } else if (!startedOnNode) {
+          // Clean touch tap on empty canvas: check for double-tap zoom toggle
+          const now = Date.now();
+          const dt = now - gesture.lastEmptyTapTime;
+          const dist = Math.hypot(
+            ev.clientX - gesture.lastEmptyTapClientX,
+            ev.clientY - gesture.lastEmptyTapClientY
+          );
+          if (dt <= DOUBLE_TAP_MAX_DELAY_MS && dist <= DOUBLE_TAP_MAX_DIST_PX) {
+            gesture.lastEmptyTapTime = 0;
+            toggleDoubleTapZoom(clientToViewBox(svg, ev.clientX, ev.clientY));
+          } else {
+            gesture.lastEmptyTapTime = now;
+            gesture.lastEmptyTapClientX = ev.clientX;
+            gesture.lastEmptyTapClientY = ev.clientY;
+          }
         }
       }
+
+      gesture.mode = 'none';
+      gesture.primaryPointerId = -1;
+      gesture.startedOnNode = false;
+      gesture.startedNodeId = null;
+      gesture.pinchOccurred = false;
+      gesture.moved = false;
+      setIsDragging(false);
     },
-    [graph.centerId, onSelectWordId, selectedPreviewId]
+    [graph.centerId, onSelectWordId, selectedPreviewId, toggleDoubleTapZoom]
+  );
+
+  const handleSvgDoubleClick = useCallback(
+    (ev: ReactMouseEvent<SVGSVGElement>) => {
+      const targetEl = ev.target as Element | null;
+      if (targetEl?.closest('[data-word-node="true"]')) return;
+      if (Date.now() < suppressClickUntilRef.current) return;
+      toggleDoubleTapZoom(
+        clientToViewBox(svgRef.current, ev.clientX, ev.clientY)
+      );
+    },
+    [toggleDoubleTapZoom]
   );
 
   const handleNodeClick = useCallback(
@@ -536,7 +835,13 @@ export function WordWebCanvas({
         suppressClickNodeIdRef.current = null;
         return;
       }
-      if (dragStateRef.current.moved) return;
+      if (
+        Date.now() < suppressClickUntilRef.current ||
+        gestureRef.current.pinchOccurred ||
+        gestureRef.current.moved
+      ) {
+        return;
+      }
       setSelectedPreviewId(node.id);
       if (node.id !== graph.centerId) {
         onSelectWordId(node.id);
@@ -685,6 +990,14 @@ export function WordWebCanvas({
     }
   };
 
+  const relativeZoomPct = Math.round(
+    (transform.scale / Math.max(initialFitScale, 0.01)) * 100
+  );
+  const showZoomBadge =
+    Math.abs(transform.scale - initialFitScale) /
+      Math.max(initialFitScale, 0.01) >
+    0.05;
+
   return (
     <div className="space-y-3" dir="ltr">
       {/* Compact Interactive Legend */}
@@ -751,6 +1064,7 @@ export function WordWebCanvas({
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUpOrCancel}
           onPointerCancel={handlePointerUpOrCancel}
+          onDoubleClick={handleSvgDoubleClick}
           className={`block h-[340px] w-full select-none touch-none sm:h-[400px] ${
             isDragging ? 'cursor-grabbing' : 'cursor-grab'
           }`}
@@ -858,6 +1172,7 @@ export function WordWebCanvas({
                   <g
                     key={node.id}
                     data-word-node="true"
+                    data-word-node-id={node.id}
                     transform={`translate(${node.x}, ${node.y})`}
                     opacity={opacity}
                     role="button"
@@ -871,7 +1186,6 @@ export function WordWebCanvas({
                     onBlur={() =>
                       setHoveredId((curr) => (curr === node.id ? null : curr))
                     }
-                    onPointerDown={(ev) => handleNodePointerDown(ev, node)}
                     onClick={(ev) => {
                       ev.stopPropagation();
                       handleNodeClick(node);
@@ -966,6 +1280,19 @@ export function WordWebCanvas({
           </g>
         </svg>
 
+        {/* Clickable Zoom % Indicator Pill (resets view on click) */}
+        {showZoomBadge && (
+          <button
+            type="button"
+            onClick={handleResetView}
+            aria-label={t('އަޞްލު ސައިޒު', 'Reset view', lang)}
+            title={t('އަޞްލު ސައިޒު', 'Reset view', lang)}
+            className="absolute top-2.5 left-2.5 inline-flex cursor-pointer items-center gap-1 rounded-xl border border-[#E4DCCE] bg-white/95 px-2.5 py-1 font-mono text-[11px] font-semibold text-[#142126] shadow-xs backdrop-blur transition hover:bg-[#F2ECE1] dark:border-[#213840] dark:bg-[#132329]/95 dark:text-[#F1F5F9] dark:hover:bg-[#1E3640]"
+          >
+            <span>{relativeZoomPct}%</span>
+          </button>
+        )}
+
         {/* Zoom & Reset Controls */}
         <div className="absolute top-2.5 right-2.5 flex flex-col gap-1.5">
           <button
@@ -1003,8 +1330,8 @@ export function WordWebCanvas({
           className="pointer-events-none absolute bottom-2 left-2.5 rounded-lg border border-[#E4DCCE]/80 bg-white/85 px-2 py-0.5 text-[10px] font-medium text-[#52636A] backdrop-blur dark:border-[#213840] dark:bg-[#132329]/85 dark:text-[#9BB0B8]"
         >
           {t(
-            'ދަމާލައިގެން ހަރަކާތްކުރޭ · ބަހަކަށް ކްލިކްކުރޭ',
-            'Drag to pan · Scroll to zoom · Click any word to recenter',
+            'ދެ އިނގިލިން ޒޫމްކުރޭ · ދަމާލައިގެން ހަރަކާތްކުރޭ · ބަހަކަށް ފިތާލާ',
+            'Pinch or scroll to zoom · Drag to pan · Tap a word',
             lang
           )}
         </div>

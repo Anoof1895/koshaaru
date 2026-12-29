@@ -153,7 +153,7 @@ export function ReviewView({
     };
   }, [currentCard]);
 
-  // Desktop keyboard shortcuts for fast FSRS sessions (Space/Enter to reveal, 1-4 to rate)
+  // Desktop keyboard shortcuts for fast FSRS sessions (Space/Enter to reveal, K for Already Known, 1-4 to rate)
   const shortcutRef = useRef<(e: KeyboardEvent) => void>(() => {});
   shortcutRef.current = (e: KeyboardEvent) => {
     if (activeTab !== 'queue' || !currentCard || !currentEntry) return;
@@ -165,6 +165,13 @@ export function ReviewView({
       (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) ||
         (target instanceof HTMLElement && target.isContentEditable))
     ) {
+      return;
+    }
+
+    if (e.key === 'k' || e.key === 'K') {
+      e.preventDefault();
+      void triggerHaptic('medium');
+      onMarkKnown(currentEntry.id);
       return;
     }
 
@@ -403,10 +410,16 @@ export function ReviewView({
                       void triggerHaptic('medium');
                       onMarkKnown(currentEntry.id);
                     }}
-                    className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-2xl border border-[#E4DCCE] bg-[#FAF7F2] px-4 py-2.5 text-xs font-semibold text-[#52636A] hover:border-[#D95D39] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#9BB0B8]"
+                    className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-2xl border border-[#E4DCCE] bg-[#FAF7F2] px-4 py-2.5 text-xs font-semibold text-[#52636A] transition hover:border-[#D95D39] hover:bg-[#F2ECE1] hover:text-[#142126] dark:border-[#213840] dark:bg-[#182C33] dark:text-[#9BB0B8] dark:hover:border-[#FB923C] dark:hover:bg-[#1E3640] dark:hover:text-[#F1F5F9]"
                   >
                     <CheckCircle2 className="h-4 w-4" />
                     <span dir={textDir}>{t('މި ބަސް އެނގޭ', 'Already Known', lang)}</span>
+                    <kbd
+                      dir="ltr"
+                      className="hidden sm:inline-block rounded border border-current/25 px-1.5 py-0.5 font-mono text-[10px] opacity-75"
+                    >
+                      K
+                    </kbd>
                   </button>
                 </div>
               ) : (
